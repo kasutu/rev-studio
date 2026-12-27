@@ -56,7 +56,7 @@ static void addCars(std::vector<EngineSpec>& list) {
         s.breath = 0.8; s.evo = 124; s.evc = 377; s.ivo = 345; s.ivc = 592; s.headerDia = 0.043;
         s.exhaust = {{0.18, 0.055, 3600, 0.83}, {1.9, 0.080, 6800, 0.97}, {0.50, 0.175, 2700, 0.94}, {0.55, 0.095, 7600, 0.97}};
         s.steep = 1.05; s.crackle = 0.55; s.exNoise = 1.1;
-        s.blown = Blown::Turbo; s.boostBar = 0.85; s.spool = 0.95; s.bov = Valve::BlowOff; s.whistle = 1.25;
+        s.blown = Blown::Turbo; s.boostBar = 0.85; s.spool = 1.05; s.bov = Valve::Flutter; s.whistle = 1.35;
         s.inLevel = 0.42; s.mass = 1570; s.vmax = 270; s.gears = 6; s.spread = 4.9; s.shiftTime = 0.20; s.grip = 0.92;
     });
     add("GR Supra B58", "2019 A90, 3.0 L turbo six, crackle and 8 gears", [](EngineSpec& s) {
