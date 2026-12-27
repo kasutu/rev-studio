@@ -125,6 +125,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 :is(body:not([data-mode=rev]) #dialbox,[data-mode=rev] #spdbox) :is(.nm,.sb,.x){display:none}
 :is(body:not([data-mode=rev]) #dialbox,[data-mode=rev] #spdbox) .va{font-size:48px}
 :is(body:not([data-mode=rev]) #dialbox,[data-mode=rev] #spdbox) .un{font-size:25px;transform:translateY(12px)}
+/* boost gauge, only with a turbo or a supercharger */
+#bstbox{grid-area:boost;display:none}#bstbox .sb{display:none}.blown #bstbox{display:block}
+#bstbox .va{font-size:48px}#bstbox .un{font-size:25px;transform:translateY(12px)}
+.blown #cluster{grid-template:minmax(0,1fr) auto auto/minmax(0,1.62fr) minmax(0,1fr);grid-template-areas:"big gear" "big small" "big boost"}
 #gr{grid-area:gear;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:20px;background:var(--s1);font-weight:600;min-height:0}
 #gn{font-size:min(10.500vh,24vw,190px);line-height:.78;font-variant-numeric:tabular-nums}#gof{font-size:14px;line-height:1;font-weight:500;color:var(--dim)}#gof:empty{display:none}
 #gr:is(.go,.on) #gof{color:inherit}
@@ -143,12 +147,23 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
  .tune #gr{align-self:stretch}.tune #gn{font-size:min(11vh,20vw)}.tune #eng{display:none}
  .tune #cluster :is(.nm,.sb,.x){display:none}.tune #cluster .va{font-size:48px}.tune #cluster .un{font-size:21px;transform:translateY(8px)}
  .tune:not([data-mode=rev]) #dialbox .un,.tune[data-mode=rev] #spdbox .un{font-size:28px}
+ body.blown:not(.tune) #cluster{gap:5px 12px}
+ body.blown:not(.tune) #gr{padding:7px 0}
+ body.blown:not(.tune) #gn{font-size:min(8.500vh,22vw)}
+ body.blown:not([data-mode=rev]):not(.tune) #dial,body.blown[data-mode=rev]:not(.tune) #sdial,body.blown:not(.tune) #bdial{width:min(100%,clamp(80px,46vh - 200px,17vh))}
+ body.blown:not(.tune) :is(#dialbox,#bstbox,#spdbox) .un{font-size:14px;transform:none}
+ body.blown:not([data-mode=rev]):not(.tune) #dialbox .un,body.blown[data-mode=rev]:not(.tune) #spdbox .un,body.blown:not(.tune) #bstbox .un{font-size:27px;transform:translateY(12px)}
+ .blown.tune #cluster{gap:6px 8px;grid-template:auto/minmax(0,1fr) minmax(0,.62fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"big gear small boost"}
+ .blown.tune #gn{font-size:min(9vh,14vw)}
+ .blown.tune #cluster :is(#spdbox,#dialbox,#bstbox) .un{font-size:34px;transform:translateY(14px)}
 }
 @media(min-width:900px){
  #dock,body:not(.tune) #dock{height:152px}
  body:not(.tune){grid-template:minmax(0,1fr) auto/minmax(0,1000px);grid-template-areas:"stage" "dock";justify-content:center}
  #cluster{margin:auto 0;gap:28px;align-items:center;justify-content:center;grid-template:auto/min(40%,calc(116vh - 595px)) minmax(0,260px) min(28%,calc(82vh - 420px));grid-template-areas:"big gear small"}
  #gr{align-self:stretch}#gn{font-size:min(14vw,26vh,220px)}#gof{font-size:18px}
+ body.blown #cluster{gap:20px;grid-template:auto/min(35%,calc(116vh - 595px)) minmax(0,260px) min(22%,calc(74vh - 380px)) min(22%,calc(74vh - 380px));grid-template-areas:"big gear small boost"}
+ body.blown.tune #cluster{gap:12px}.blown.tune #gn{font-size:min(9vw,20vh)}
  #ord{font-size:19px;gap:6px}#ord b{max-width:64px;height:38px;line-height:38px}
 }
 /* phone on its side: dash left, pedals right */
@@ -158,7 +173,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
  #stage{display:flex;flex-direction:column;padding:2px 6px 6px 12px}#eng{display:none}
  #top{margin:4px 0 6px}#top button{height:44px}#pick b{font-size:16px}#bar{margin:0 2px 4px}
  body #cluster,body:not(.tune) #cluster,.tune #cluster{margin:auto 0;gap:12px;align-items:center;grid-template:auto/min(40%,46vh) minmax(0,1fr) min(28%,33vh);grid-template-areas:"big gear small"}
- #gr{align-self:stretch}#gn,.tune #gn{font-size:26vh}body:not(.tune) #gr{flex-direction:column;gap:4px}#dock{height:auto}
+ body.blown #cluster,body.blown:not(.tune) #cluster,body.blown.tune #cluster{gap:8px;grid-template:auto/min(33%,42vh) minmax(0,1fr) min(24%,31vh) min(24%,31vh);grid-template-areas:"big gear small boost"}
+ body.blown #cluster :is(#dial,#sdial,#bdial){width:100%!important}
+ #gr{align-self:stretch}#gn,.tune #gn{font-size:26vh}body.blown #cluster #gn{font-size:19vh}
+ body.blown #cluster :is(.nm,.sb,.x){display:none}body.blown #cluster .va{font-size:48px}body.blown #cluster #spdbox .un,body.blown #cluster #dialbox .un,body.blown #cluster #bstbox .un{font-size:27px;transform:translateY(12px)}body:not(.tune) #gr{flex-direction:column;gap:4px}#dock{height:auto}
  body #dock,body:not(.tune) #dock{height:auto;padding:10px 12px 10px 4px}#bench{margin:0;padding:4px 0;background:none}
 }
 @media(max-height:560px) and (max-width:559px){#eng{display:none}}
@@ -174,6 +192,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <div id="spdbox"><svg id="sdial" viewBox="0 0 200 172" role="img" aria-label="Speedometer"></svg></div>
   <div id="gr" role="img" aria-label="Gear"><b id="gn">N</b><span id="gof"></span></div>
   <div id="dialbox"><svg id="dial" viewBox="0 0 200 172" role="img" aria-label="Rev counter"></svg></div>
+  <div id="bstbox"><svg id="bdial" viewBox="0 0 200 172" role="img" aria-label="Boost gauge"></svg></div>
  </div>
  <div id="eng" role="img" aria-label="Firing order"><div id="ord"></div></div>
  <div id="vu" role="meter" aria-label="Sound level" aria-valuemin="-48" aria-valuemax="0"><svg class="i"><path d="M3 8v5h3.500L11 17V4L6.500 8zM14 8a4 4 0 010 5"/></svg><canvas id="vuc"></canvas><b id="vut">&minus;48 dB</b></div><div id="tools"><p id="say" role="status"></p>
@@ -384,7 +403,12 @@ function dial(){const red=B.v[2];scale=red*1.1;const st=[250,500,1000,2000,4000]
  $('dial').innerHTML=face('r',t,`<path d="${arc(AR,A(red),A1)}" stroke="var(--hot)" stroke-width="9"/>${sp().prop?'':`<path d="${arc(AR-9,A(red*LO),A(red*HI))}" stroke="var(--go)" stroke-width="7"/>`}`,'rp','rpm',`<text class="un x" x="100" y="166">${st>=1000?'× 1000':'× 100'}</text>`);
  vtop=Math.ceil((sp().vmax||200)*1.08/20)*20;const k=[10,20,40,50,60].find(k=>vtop/k<=6.6)||60;t='';
  for(let i=0;i*k/2<=vtop;i++){const v=i*k/2,m=i%2===0;t+=tick(v,-A1+2*A1*v/vtop,m,m?'var(--ink)':'var(--dim)',v)}
- $('sdial').innerHTML=face('s',t,'','spd','km/h');block()}
+ $('sdial').innerHTML=face('s',t,'','spd','km/h');block();boostDial()}
+// Boost: manifold pressure, as a real gauge reads it. Vacuum left of the zero mark, red past what this engine is set to.
+let bsig='',bmax=1.5,bshown=0;const bA=v=>clamp((v+1)/(bmax+1),0,1);
+function boostDial(){const on=B.v[16]>0,set=B.v[17];bsig=B.v[16]+':'+set;document.body.classList.toggle('blown',on);if(!on)return;bmax=Math.max(1,Math.ceil(set*1.2*2)/2);const A=v=>-A1+2*A1*bA(v);let t='';
+ for(let v=-1;v<=bmax+.01;v+=.5)t+=tick(v,A(v),v%1===0,v>set+.01?'var(--hot)':v===0?'var(--ink)':'var(--dim)','');
+ $('bdial').innerHTML=face('b',t,`<path d="${arc(AR,A(set*1.06),A1)}" stroke="var(--hot)" stroke-width="9"/><path d="M${P(AR+4,A(0))}L${P(AR-24,A(0))}" stroke="var(--ink)" stroke-width="4"/>`,'bst','bar')}
 // ---------- the engine, firing ----------
 // Where each firing event sits in the block: [layout, cylinder numbers in firing order]. I in line, V two banks with odd and
 // even sides, H two banks numbered one after the other, W rotors.
@@ -415,13 +439,15 @@ function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1
  const q=test?Math.sin((1-(sweep-t)/1000)*Math.PI):rpm/B.v[2],n=q<LO?clamp((q-.5)/(LO-.5),0,1)*6:q<HI?7+Math.floor((q-LO)/(HI-LO)*2):10,dark=!test&&q>=HI&&!calm.matches&&(t/70|0)%2;cells.forEach((e,i)=>{e.className=dark?'':i<n-.5?(i>8?'z':i>5?'g':'a'):i>5&&i<9?'s':''});
  if(clutchOut){clutch=Math.max(0,clutch-dt/.3);if(!clutch)clutchOut=false;pedals()}$('rF').setAttribute('stroke',hotNow?'var(--hot)':'var(--ink)');
  sshown+=(clamp(test?f:d[3]/vtop,0,1)-sshown)*Math.min(1,dt*20);$('sN').setAttribute('transform',`rotate(${((-A1+2*A1*sshown)*57.2958).toFixed(1)} 100 100)`);$('sF').setAttribute('stroke-dasharray',sshown*100+' 200');
+ if(bsig!==B.v[16]+':'+B.v[17])boostDial();
+ if(B.v[16]>0){const bar=on?clamp((d[6]-1)*1.013,-1,bmax):0;bshown+=(bar-bshown)*Math.min(1,dt*12);const p=test?f:bA(bshown),z=bA(0);$('bN').setAttribute('transform',`rotate(${((-A1+2*A1*p)*57.2958).toFixed(1)} 100 100)`);$('bF').setAttribute('stroke-dasharray',`0 ${Math.min(p,z)*100} ${Math.abs(p-z)*100} 200`);if((frame.n|0)%4===0){const v=Math.round(bshown*10)/10;$('bst').textContent=(v<0?'\u2212':'')+Math.abs(v).toFixed(1)}}
  // slow motion, so the eye can follow: about half a cycle a second at idle, under three flat out
  const c=cycleOf(sp()),turnR=sp().kind===2?1080:c;phase=(phase+Math.min(1,rpm/300)*(30+Math.min(300,rpm/26))*6*dt*(sp().kind===2?1:c/720))%turnR;fireShow(on&&rpm>30,c);
  if(tab==='fire'&&!calm.matches)$('strip')?.querySelectorAll('circle').forEach((e,i)=>{if(!B.u[i])return;const p=(phase-B.u[i][0]+2*c)%c;e.setAttribute('r',on&&rpm>30&&!B.cut.includes(i)&&p<c/7?17:13)});
  if((frame.n=(frame.n|0)+1)%4)return;
  const own=mode==='paddle'||mode==='manual',g=d[8],up=own&&on&&gasV>.1&&g>0&&g<sp().gears&&rpm>B.v[2]*LO,late=up&&rpm>B.v[2]*HI,down=own&&on&&g>1&&!up&&rpm<B.v[2]*.24&&gasV>.4;
  $('rp').textContent=Math.round(rpm/10)*10;$('gn').textContent=sp().prop?'P':g||'N';$('gof').textContent=sp().prop?'':'of '+sp().gears;$('gr').classList.toggle('on',late);$('gr').classList.toggle('go',up&&!late);if(up&&!wasUp)buzz();wasUp=up;
- $('spd').textContent=Math.round(d[3]);{const x=d[7]>.05?d[7].toFixed(1)+' bar':Math.round(d[4])+' kW';for(const e of document.querySelectorAll('.sb'))e.textContent=x}$('gr').setAttribute('aria-label','Gear '+(g||'neutral'));
+ $('spd').textContent=Math.round(d[3]);{const x=Math.round(d[4])+' kW';for(const e of document.querySelectorAll('.sb'))e.textContent=x}$('gr').setAttribute('aria-label','Gear '+(g||'neutral'));
  $('power').classList.toggle('on',!!on);$('power').setAttribute('aria-label',on?'Stop engine':'Start engine');
  if(mode==='manual'&&!dragging&&t>gearT&&lever!==d[8]){lever=d[8];gate()}
  if(t>sayT||up||down){const slip=Math.abs(d[10])>.3&&d[3]>1;$('say').classList.toggle('al',!!(d[13]||slip||late||down));$('say').classList.toggle('go',up&&!late);
