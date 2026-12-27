@@ -308,6 +308,48 @@ void calmIdle() {
     for (const auto& c : e.cyls) if (!c.fires) return;
     for (auto& b : e.banks) b.fuel = 0;
 }
+// Turbo flutter. Shut the throttle on a boosted turbo and the air has nowhere to go: it surges back through the wheel,
+// "stu-tu-tu-tu". The simulator's own version is a row of 10 ms ticks, like a ratchet, so it is muted and this plays.
+// The numbers come from measuring recordings of a 2JZ, an RB25, a diesel and a small turbo: 10 to 14 puffs a second
+// (small turbos up to 20), getting a little quicker as the boost runs out, each one swelling and fading over some 50 ms
+// without ever going silent, nearly all of it airy hiss from 1 to 11 kHz, over a whistle that slowly sinks.
+struct Flutter {
+    double t = -1, amp = 0, len = 0, tp = 0, gap = 0, hit = 1, ph = 0, puff = 0;
+    double mid[2][2]{}, high[2][2]{}; Rng rng;
+    static double svf(double x, double hz, double q, double* s) {                     // band-pass, 0 dB at the centre
+        const double f = 2 * std::sin(PI * std::min(hz, 6500.0) / 48000);
+        s[0] += f * s[1]; s[1] += f * (x - s[0] - s[1] / q); return s[1] / q;
+    }
+    void start(double boost) { t = 0; amp = 0.35 + 0.65 * boost; len = 1.0 + 1.3 * boost; tp = 0.012; gap = 0.11; hit = 1; }
+    void add(Engine& e, float* out, int n, int mic, double level) {
+        if (e.bovT > 0 && e.spec.bov == Valve::Flutter && e.bovAmp > 0) { start(e.bovAmp); e.bovAmp = 0; }
+        if (t < 0) return;
+        if (t > 0.15 && e.gasTarget > 0.3 && t < len - 0.08) len = t + 0.08;           // back on the gas: the air flows again
+        const double place = level * (mic == 0 ? 0.8 : mic == 1 ? 1.2 : 0.5), bright = mic == 2 ? 0.6 : 1;
+        const double spool = std::max(0.4, std::min(1.9, e.spec.spool)), size = std::pow(spool, -0.35);   // big turbos: slower and deeper
+        const double sing = std::max(0.0, std::min(1.5, (e.spec.whistle - 1.0) / 0.4)) * bright;     // whistly turbos sing, the rest mostly puff
+        for (int i = 0; i < n; ++i) {
+            const double dt = 1.0 / 48000, done = std::min(1.0, t / len);
+            t += dt; tp += dt;
+            if (tp >= gap) { tp = 0; gap = (0.050 + 0.050 * spool) * (1 - 0.26 * done) * (1 + 0.05 * rng.bi()); hit = 1 + 0.14 * rng.bi(); }
+            const double x = tp - 0.028, swell = x < 0 ? std::exp(-x * x / (2 * 0.011 * 0.011)) : std::exp(-x / 0.021);
+            const double low = 0.36 - 0.16 * done;                                     // what is left between the puffs
+            puff += ((low + (1 - low) * swell * hit) - puff) * 0.010;
+            const double all = amp * (0.25 + 0.75 * std::exp(-t * 1.6)) * std::min(1.0, t / 0.012) * std::min(1.0, std::max(0.0, (len - t) / 0.45));
+            ph += (2500 + 2400 * std::exp(-t * 0.9)) * size * (0.98 + 0.04 * puff) * dt; ph -= std::floor(ph);
+            const double tone = std::sin(2 * PI * ph) * (0.012 + 0.085 * sing) * (0.35 + 0.65 * puff);
+            const double both = rng.bi();
+            for (int c = 0; c < 2; ++c) {
+                const double w = 0.8 * both + 0.6 * rng.bi();
+                const double body = svf(w, (1300 + 700 * puff) * size, 0.7, mid[c]), air = svf(w, (4600 + 1700 * puff) * size * bright, 0.7, high[c]);
+                out[2 * i + c] += static_cast<float>(((0.55 * body * puff + 0.75 * air * puff * std::sqrt(puff)) + tone) * all * place);
+            }
+        }
+        if (t >= len) { t = -1; puff = 0; }
+    }
+};
+static Flutter flutter;
+static double FLUTTER = 0.24;
 // Evens out the loudness: a quiet idle, louder with revs and with air going in. It only ever nudges, so hiss is not pulled up.
 double heard = 0.01, follow = 1;
 void levelByRevs(float* out, int n) {
@@ -341,6 +383,7 @@ API(fo_render) int fo_render(int frames, double fade0, double fade1) {
             steadyIdle(static_cast<double>(STEP) / RATE);
             calmIdle();
             studio->render(*eng, pcm + 2 * i, STEP, 1, 1);
+            flutter.add(*eng, pcm + 2 * i, STEP, studio->mic, FLUTTER);
             levelByRevs(pcm + 2 * i, STEP);
             for (int k = 0; k < STEP; ++k) { const float f = static_cast<float>(fade0 + (fade1 - fade0) * (a + (b - a) * k / STEP)); pcm[2 * (i + k)] *= f; pcm[2 * (i + k) + 1] *= f; }
         }
