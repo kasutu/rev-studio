@@ -221,8 +221,8 @@ void airValve(double dt) {
     const bool pulling = e.gear > 0 && !e.shifting && e.clutchPedal < 0.5;
     geared += ((pulling ? 1 : 0) - geared) * std::min(1.0, dt * (pulling ? 7 : 25));
     if (demo) return;
-    if (e.automatic || e.spec.flap) { e.setThrottle(asked); foot = asked; return; }
-    foot += std::max(-dt / 0.06, std::min(dt / 0.18, asked - foot));
+    if (e.automatic || e.spec.flap) { foot = std::max(asked, foot - dt / 0.12); e.setThrottle(foot); return; }
+    foot += std::max(-dt / 0.12, std::min(dt / 0.18, asked - foot));
     const double p = foot, loose = e.spec.diesel ? dieselPump(e, p) : looseAir(p), pull = std::max(loose, std::pow(p, 1.35));
     e.setThrottle(asked < 0.01 && p < 0.02 ? 0 : loose + (pull - loose) * geared);
 }
@@ -313,97 +313,123 @@ void calmIdle() {
 // Modelled on measurements of a 2JZ Supra on video: the whistle climbs with boost to nearly 9 kHz; on the lift a deep
 // whoosh bursts out and dies in half a second; puffs grow out of it, low at first and then bright (around 4 kHz), about
 // 13 a second for up to 3 s, never quite silent in between, while the whistle dives from 7 to 2.5 kHz.
-struct Flutter {
-    double t = -1, amp = 0, len = 0, tp = 0, gap = 0, hit = 1, ph = 0, hz = 2000, puff = 0, sung = 0;
-    double low[2][2]{}, mid[2][2]{}, high[2][2]{}, top[2][2]{}; Rng rng;
-    static double svf(double x, double f0, double q, double* s) {                     // band-pass, 0 dB at the centre
-        const double f = 2 * std::sin(PI * std::min(f0, 6800.0) / 48000);
-        s[0] += f * s[1]; s[1] += f * (x - s[0] - s[1] / q); return s[1] / q;
-    }
-    static double clamp01(double x) { return std::max(0.0, std::min(1.0, x)); }
-    void start(double boost) { t = 0; amp = 0.35 + 0.65 * boost; len = 1.2 + 1.7 * boost; tp = 0; gap = 0.10; hit = 1; }
-    void add(Engine& e, float* out, int n, int mic, double level) {
-        if (e.spec.bov != Valve::Flutter || e.spec.blown != Blown::Turbo) { t = -1; sung = 0; return; }
-        if (e.bovT > 0 && e.bovAmp > 0) { start(e.bovAmp); e.bovAmp = 0; }
-        if (t > 0.15 && e.gasTarget > 0.3 && t < len - 0.08) len = t + 0.08;           // back on the gas: the air flows again
-        const double place = level * (mic == 0 ? 0.8 : mic == 1 ? 1.2 : 0.5), bright = mic == 2 ? 0.6 : 1;
-        const double spool = std::max(0.4, std::min(1.9, e.spec.spool)), size = std::pow(spool, -0.35);   // big turbos: slower and deeper
-        const double sing = std::max(0.15, std::min(1.6, 0.15 + (e.spec.whistle - 1.0) / 0.3)) * bright;
-        const double spin = clamp01(e.turbo), pull = spin * spin * spin * clamp01(e.thrLP * 1.3);
-        for (int i = 0; i < n; ++i) {
-            const double dt = 1.0 / 48000, on = t >= 0 ? 1 : 0;
-            // The wheel's whistle: climbs while pulling, dives when the air stalls.
-            hz += (on ? (1900 * size - hz) * 1.35 : ((1700 + 7000 * std::pow(spin, 1.5)) * size - hz) * 14) * dt;
-            ph += hz * dt; ph -= std::floor(ph);
-            sung += ((on ? 0.36 * amp * std::exp(-t * 1.0) * clamp01((len - t) / 0.5) * (0.6 + 0.4 * puff) : 0.17 * pull) - sung) * 0.002;
-            double wet[2]{};
-            if (on) {
-                t += dt; tp += dt;
-                if (tp >= gap) { tp = 0; gap = (0.100 - 0.026 * clamp01(t / 0.6)) / size * (1 + 0.11 * rng.bi()); hit = 1 + 0.16 * rng.bi(); }
-                const double x = tp - 0.028, swell = x < 0 ? std::exp(-x * x / (2 * 0.011 * 0.011)) : std::exp(-x / 0.021);
-                const double floor = 0.60 - 0.34 * clamp01(t / 0.7);                   // buried in the whoosh first, then clear
-                puff += ((floor + (1 - floor) * swell * hit) - puff) * 0.010;
-                const double in = clamp01(t / 0.015), out_ = clamp01((len - t) / (0.40 * len));
-                const double whoosh = std::exp(-t / 0.42), deep = std::exp(-t / 0.75), late = clamp01(t / 0.5), both = rng.bi();
-                for (int c = 0; c < 2; ++c) {
-                    const double w = 0.8 * both + 0.6 * rng.bi();
-                    const double a = svf(w, 720 * size, 0.9, low[c]) * (1.2 * whoosh + 3.2 * deep * puff * puff);
-                    const double b = svf(w, 1900 * size, 0.7, mid[c]) * (1.3 * whoosh + 0.45 * puff);
-                    const double d = svf(w, 3950 * size * bright, 2.2, high[c]) * (0.4 * whoosh + (0.5 + 1.1 * late) * puff);
-                    const double h = svf(w, 6600 * bright, 0.7, top[c]) * (0.06 + 0.62 * std::exp(-t / 0.55)) * puff;
-                    wet[c] = (a + b + d + h) * amp * in * out_;
-                }
-            }
-            const double tone = (std::sin(2 * PI * ph) + (hz < 7000 ? 0.12 * std::sin(4 * PI * ph) : 0)) * sung * sing;
-            for (int c = 0; c < 2; ++c) {
-                double y = out[2 * i + c] + (wet[c] + tone) * place;
-                const double over = std::fabs(y) - 0.85;                               // round off rather than clip
-                if (over > 0) y = std::copysign(0.85 + 0.13 * std::tanh(over / 0.13), y);
-                out[2 * i + c] = static_cast<float>(y);
-            }
+// Every lift plays on its own voice, so a new one layers over the last. Back on the gas nothing is cut: it dies away.
+static double clamp01(double x) { return std::max(0.0, std::min(1.0, x)); }
+static double svf(double x, double f0, double q, double* s) {                         // band-pass, 0 dB at the centre
+    const double f = 2 * std::sin(PI * std::min(f0, 6800.0) / 48000);
+    s[0] += f * s[1]; s[1] += f * (x - s[0] - s[1] / q); return s[1] / q;
+}
+static void mixIn(float& out, double add) {                                           // round off rather than clip
+    double y = out + add; const double over = std::fabs(y) - 0.85;
+    if (over > 0) y = std::copysign(0.85 + 0.13 * std::tanh(over / 0.13), y);
+    out = static_cast<float>(y);
+}
+static double micPlace(int mic) { return mic == 0 ? 0.8 : mic == 1 ? 1.2 : 0.5; }
+template <class V, int N> struct Voices {
+    V v[N];
+    V& next() { V* best = &v[0]; for (V& x : v) { if (x.t < 0) return x; if (x.loud() < best->loud()) best = &x; } return *best; }
+    bool busy() const { for (const V& x : v) if (x.t >= 0) return true; return false; }
+};
+struct Surge {                                                                        // one lift's whoosh and puffs
+    double t = -1, amp = 0, len = 0, tp = 0, gap = 0, hit = 1, puff = 0, rel = 1, size = 1;
+    double low[2][2]{}, mid[2][2]{}, high[2][2]{}, top[2][2]{};
+    double loud() const { return amp * rel * clamp01((len - t) / (0.40 * len)); }
+    void start(double boost, double sz) { *this = Surge(); t = 0; amp = 0.35 + 0.65 * boost; len = 1.2 + 1.7 * boost; gap = 0.10; size = sz; }
+    void run(double dt, bool gas, double bright, Rng& rng, double* wet) {
+        t += dt; tp += dt;
+        if (gas) rel -= rel * dt / 0.38;                                              // the air flows again
+        if (tp >= gap) { tp = 0; gap = (0.100 - 0.026 * clamp01(t / 0.6)) / size * (1 + 0.11 * rng.bi()); hit = 1 + 0.16 * rng.bi(); }
+        const double x = tp - 0.028, swell = x < 0 ? std::exp(-x * x / (2 * 0.011 * 0.011)) : std::exp(-x / 0.021);
+        const double floor = 0.60 - 0.34 * clamp01(t / 0.7);                          // buried in the whoosh first, then clear
+        puff += ((floor + (1 - floor) * swell * hit) - puff) * 0.010;
+        const double all = amp * rel * clamp01(t / 0.015) * clamp01((len - t) / (0.40 * len));
+        const double whoosh = std::exp(-t / 0.42), deep = std::exp(-t / 0.75), late = clamp01(t / 0.5), both = rng.bi();
+        for (int c = 0; c < 2; ++c) {
+            const double w = 0.8 * both + 0.6 * rng.bi();
+            const double a = svf(w, 720 * size, 0.9, low[c]) * (1.2 * whoosh + 3.2 * deep * puff * puff);
+            const double b = svf(w, 1900 * size, 0.7, mid[c]) * (1.3 * whoosh + 0.45 * puff);
+            const double d = svf(w, 3950 * size * bright, 2.2, high[c]) * (0.4 * whoosh + (0.5 + 1.1 * late) * puff);
+            const double h = svf(w, 6600 * bright, 0.7, top[c]) * (0.06 + 0.62 * std::exp(-t / 0.55)) * puff;
+            wet[c] += (a + b + d + h) * all;
         }
-        if (t >= 0 && t >= len) { t = -1; puff = 0; }
+        if (t >= len || rel < 0.003) t = -1;
+    }
+};
+struct Flutter : Voices<Surge, 4> {
+    double ph = 0, hz = 2000, sung = 0, since = 9, amp = 0; Rng rng;
+    bool active() const { return busy() || sung > 1e-4; }
+    void add(Engine& e, float* out, int n, int mic, double level) {
+        const bool fits = e.spec.bov == Valve::Flutter && e.spec.blown == Blown::Turbo;
+        const double size = std::pow(std::max(0.4, std::min(1.9, e.spec.spool)), -0.35);      // big turbos: slower and deeper
+        if (fits && e.bovT > 0 && e.bovAmp > 0) { next().start(e.bovAmp, size); amp = 0.35 + 0.65 * e.bovAmp; since = 0; e.bovAmp = 0; e.bovT = 0.25; }
+        if (!fits && !active()) return;
+        const double place = level * micPlace(mic), bright = mic == 2 ? 0.6 : 1;
+        const double sing = std::max(0.15, std::min(1.6, 0.15 + (e.spec.whistle - 1.0) / 0.3)) * bright;
+        const double spin = clamp01(e.turbo), pull = fits ? spin * spin * spin * clamp01(e.thrLP * 1.3) : 0;
+        const bool gas = e.gasTarget > 0.3;
+        for (int i = 0; i < n; ++i) {
+            const double dt = 1.0 / 48000;
+            double wet[2]{};
+            for (Surge& v : v) if (v.t >= 0) v.run(dt, gas && v.t > 0.10, bright, rng, wet);
+            // The wheel's whistle, one wheel for all voices: climbs while pulling, dives when the air stalls.
+            since += dt; const bool dive = !gas && since < 3;
+            hz += (dive ? (1900 * size - hz) * 1.35 : ((1700 + 7000 * std::pow(spin, 1.5)) * size - hz) * 6) * dt;
+            ph += hz * dt; ph -= std::floor(ph);
+            const double want = std::max(dive ? 0.36 * amp * std::exp(-since) * clamp01((3 - since) / 0.6) : 0, 0.17 * pull);
+            sung += (want - sung) * (want > sung ? 0.002 : 0.00014);
+            const double tone = (std::sin(2 * PI * ph) + (hz < 7000 ? 0.12 * std::sin(4 * PI * ph) : 0)) * sung * sing;
+            for (int c = 0; c < 2; ++c) mixIn(out[2 * i + c], (wet[c] + tone) * place);
+        }
     }
 };
 // Blow-off valve, "pshhh". The air leaves through a slot past an edge, which is a whistle. Measured from an HKS valve on
 // video: it opens at once, holds one steady note near 6.2 kHz and dies in half a second; GReddy ones are mostly breath
 // around 4 kHz whose top fades first. The Whistle setting picks how much of each.
-struct BlowOff {
-    double t = -1, amp = 0, len = 0, ph = 0, drift = 0;
-    double low[2][2]{}, mid[2][2]{}, top[2][2]{}, reed[2]{}; Rng rng;
-    void add(Engine& e, float* out, int n, int mic, double level) {
-        if (e.spec.bov != Valve::BlowOff || e.spec.blown != Blown::Turbo) { t = -1; return; }
-        if (e.bovT > 0 && e.bovAmp > 0) { t = 0; amp = 0.4 + 0.6 * e.bovAmp; len = 0.8 + 0.8 * e.bovAmp; e.bovAmp = 0; }
-        if (t < 0) return;
-        if (t > 0.12 && e.gasTarget > 0.3 && t < len - 0.06) len = t + 0.06;           // back on the gas: the valve snaps shut
-        const double place = level * (mic == 0 ? 0.8 : mic == 1 ? 1.2 : 0.5), bright = mic == 2 ? 0.7 : 1;
-        const double size = std::pow(std::max(0.4, std::min(1.9, e.spec.spool)), -0.12);
-        const double pipe = std::max(0.2, std::min(1.3, 0.2 + (e.spec.whistle - 0.7) / 0.5)) * bright;
-        for (int i = 0; i < n; ++i) {
-            t += 1.0 / 48000;
-            const double all = amp * Flutter::clamp01(t / 0.006) * Flutter::clamp01((len - t) / 0.12);
-            const double note = std::exp(-t / 0.21), both = rng.bi(), hz = std::min(6500.0, 6150 * size * (1 + 0.012 * std::exp(-t / 0.05)));
-            drift += 0.004 * (rng.bi() - drift);
-            ph += hz * (1 + 0.08 * drift) / 48000; ph -= std::floor(ph);
-            const double whistle = (0.55 * std::sin(2 * PI * ph) + 2.6 * Flutter::svf(both, hz, 30, reed)) * note * pipe;
-            for (int c = 0; c < 2; ++c) {
-                const double w = 0.8 * both + 0.6 * rng.bi();
-                const double breath = 0.45 * Flutter::svf(w, 1900 * size, 0.8, low[c]) * std::exp(-t / 0.55)
-                    + 1.15 * Flutter::svf(w, 4100 * size * bright, 1.3, mid[c]) * std::exp(-t / 0.42)
-                    + 0.55 * Flutter::svf(w, 6700 * bright, 0.7, top[c]) * std::exp(-t / 0.22);
-                double y = out[2 * i + c] + (whistle + breath) * all * place;
-                const double over = std::fabs(y) - 0.85;
-                if (over > 0) y = std::copysign(0.85 + 0.13 * std::tanh(over / 0.13), y);
-                out[2 * i + c] = static_cast<float>(y);
-            }
+struct Blast {
+    double t = -1, amp = 0, len = 0, ph = 0, drift = 0, rel = 1, size = 1;
+    double low[2][2]{}, mid[2][2]{}, top[2][2]{}, reed[2]{};
+    double loud() const { return amp * rel * std::exp(-t / 0.4); }
+    void start(double boost, double sz) { *this = Blast(); t = 0; amp = 0.4 + 0.6 * boost; len = 1.2 + 0.9 * boost; size = sz; }
+    void run(double dt, bool gas, double bright, double pipe, Rng& rng, double* wet) {
+        t += dt;
+        if (gas) rel -= rel * dt / 0.30;                                              // the valve closes, the air runs out
+        const double all = amp * rel * clamp01(t / 0.006) * clamp01((len - t) / 0.4);
+        const double note = std::exp(-t / 0.21), both = rng.bi(), hz = std::min(6500.0, 6150 * size * (1 + 0.012 * std::exp(-t / 0.05)));
+        drift += 0.004 * (rng.bi() - drift);
+        ph += hz * (1 + 0.08 * drift) * dt; ph -= std::floor(ph);
+        const double whistle = (0.55 * std::sin(2 * PI * ph) + 2.6 * svf(both, hz, 30, reed)) * note * pipe;
+        for (int c = 0; c < 2; ++c) {
+            const double w = 0.8 * both + 0.6 * rng.bi();
+            const double breath = 0.45 * svf(w, 1900 * size, 0.8, low[c]) * std::exp(-t / 0.55)
+                + 1.15 * svf(w, 4100 * size * bright, 1.3, mid[c]) * std::exp(-t / 0.42)
+                + 0.55 * svf(w, 6700 * bright, 0.7, top[c]) * std::exp(-t / 0.22);
+            wet[c] += (whistle + breath) * all;
         }
-        if (t >= len) t = -1;
+        if (t >= len || rel < 0.003) t = -1;
+    }
+};
+struct BlowOff : Voices<Blast, 4> {
+    Rng rng;
+    void add(Engine& e, float* out, int n, int mic, double level) {
+        if (e.spec.bov == Valve::BlowOff && e.spec.blown == Blown::Turbo) {
+            if (e.bovT > 0 && e.bovAmp > 0) { next().start(e.bovAmp, std::pow(std::max(0.4, std::min(1.9, e.spec.spool)), -0.12)); e.bovAmp = 0; }
+            else if (e.bovT > 0.25 && e.bovT < 0.50) e.bovT = 0.25;                     // ready for the next lift soon
+        }
+        if (!busy()) return;
+        const double place = level * micPlace(mic), bright = mic == 2 ? 0.7 : 1;
+        const double pipe = std::max(0.2, std::min(1.3, 0.2 + (e.spec.whistle - 0.7) / 0.5)) * bright;
+        const bool gas = e.gasTarget > 0.3;
+        for (int i = 0; i < n; ++i) {
+            double wet[2]{};
+            for (Blast& v : v) if (v.t >= 0) v.run(1.0 / 48000, gas && v.t > 0.08, bright, pipe, rng, wet);
+            for (int c = 0; c < 2; ++c) mixIn(out[2 * i + c], wet[c] * place);
+        }
     }
 };
 static BlowOff blowOff;
-static double BLOWOFF = 0.42;
+static double BLOWOFF = 0.17;
 static Flutter flutter;
-static double FLUTTER = 0.30;
+static double FLUTTER = 0.14;
 // Evens out the loudness: a quiet idle, louder with revs and with air going in. It only ever nudges, so hiss is not pulled up.
 double heard = 0.01, follow = 1;
 void levelByRevs(float* out, int n) {
@@ -423,10 +449,28 @@ void levelByRevs(float* out, int n) {
         out[i] = static_cast<float>(a <= 0.7 ? x : (x > 0 ? 1 : -1) * (0.7 + 0.28 * std::tanh((a - 0.7) / 0.28)));
     }
 }
+// Off the gas the engine loses its push at once, and the sound fell 10 dB in a blink, then swelled back. Real ones fade
+// with the revs. For a moment after a lift this holds the level up, so it slides down instead.
+double loudNow = -30, loudWas = -30, hold = 0, lifted = 9, gasWas = 0;
+void fadeNotDrop(float* out, int n) {
+    const Engine& e = *eng;
+    const double dt = static_cast<double>(n) / RATE;
+    double p = 1e-9; for (int i = 0; i < 2 * n; ++i) p += out[i] * out[i] / (2.0 * n);
+    static double pw = 1e-4; pw += (p - pw) * std::min(1.0, dt / 0.030);
+    loudNow = 10 * std::log10(pw + 1e-9);
+    if (e.thrLP < gasWas - 0.12 && lifted > 0.25) lifted = 0;
+    gasWas += (e.thrLP - gasWas) * std::min(1.0, dt / 0.08); lifted += dt;
+    if (lifted < 1.0 && e.ignition) loudWas = std::max(std::min(loudWas, loudWas - 11 * dt), -60.0); else loudWas += (loudNow - loudWas) * std::min(1.0, dt / 0.10);
+    const double w = clamp01((1.0 - lifted) / 0.5), to = e.ignition ? w * std::max(0.0, std::min(9.0, loudWas - loudNow)) : 0;
+    const double from = hold; hold += (to - hold) * std::min(1.0, dt / 0.020);
+    if (from < 0.01 && hold < 0.01) return;
+    const double a = std::pow(10, from / 20), b = std::pow(10, hold / 20);
+    for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) { const double y = out[2 * i + c] * (a + (b - a) * i / n); out[2 * i + c] = 0; mixIn(out[2 * i + c], y); }
+}
 API(fo_render) int fo_render(int frames, double fade0, double fade1) {
     clutchFeel();
     if (demo) driver.drive(*eng, frames / static_cast<double>(RATE));
-    if (!eng->ignition && eng->still <= 0 && eng->coolT <= 0) std::memset(pcm, 0, sizeof(float) * 2 * frames);   // stopped: nothing to hear
+    if (!eng->ignition && eng->still <= 0 && eng->coolT <= 0 && !flutter.active() && !blowOff.busy()) std::memset(pcm, 0, sizeof(float) * 2 * frames);   // stopped: nothing to hear
     else {
         constexpr int STEP = 16;                                                // glide in small steps, so no click is heard
         for (int i = 0; i < frames; i += STEP) {
@@ -437,9 +481,10 @@ API(fo_render) int fo_render(int frames, double fade0, double fade1) {
             steadyIdle(static_cast<double>(STEP) / RATE);
             calmIdle();
             studio->render(*eng, pcm + 2 * i, STEP, 1, 1);
+            levelByRevs(pcm + 2 * i, STEP);                                    // the engine alone, so turbo sounds never push it down
+            fadeNotDrop(pcm + 2 * i, STEP);
             flutter.add(*eng, pcm + 2 * i, STEP, studio->mic, FLUTTER);
             blowOff.add(*eng, pcm + 2 * i, STEP, studio->mic, BLOWOFF);
-            levelByRevs(pcm + 2 * i, STEP);
             for (int k = 0; k < STEP; ++k) { const float f = static_cast<float>(fade0 + (fade1 - fade0) * (a + (b - a) * k / STEP)); pcm[2 * (i + k)] *= f; pcm[2 * (i + k) + 1] *= f; }
         }
     }
