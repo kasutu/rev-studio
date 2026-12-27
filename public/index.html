@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Firing order studio</title>
+<meta name="description" content="A sandbox engine sound studio with a rally-style dash: a big speedometer, rev counter, gear number, live firing order, sound meter and shift lights. Pick one of 42 simulated engines, including the Toyota Supra 2JZ, AE86, LFA and every Nissan GT-R, press the gas and hear it live, then change it with one-tap mods and sliders: pipes, cylinders, firing order, turbo and mix. Drive it as an automatic, with paddles, or as a manual with a sequential stick, or a clutch and H-pattern shifter, with shift lights and a green sweet spot. Made for phones. An engine simulator or exhaust sound designer based on the open-source Firing Order.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eff1f1,#0e0f10);--s1:light-dark(#fff,#1c1e20);--s2:light-dark(#d3d8da,#383c3f);--ink:light-dark(#101112,#f4f5f5);--dim:light-dark(#565c60,#a3a9ad);--hot:light-dark(#d4202a,#ff4a42);--onhot:light-dark(#fff,#180403);--soft:var(--s1);--go:light-dark(#0a7f42,#35d483);--ongo:light-dark(#fff,#03180b);--head:Saira,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;-webkit-touch-callout:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.35 var(--head);overflow:hidden;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"stage" "bench" "dock"}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+h1,h2,p{margin:0}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
+
+#stage{grid-area:stage;padding:2px 12px 0}
+#top{display:flex;gap:8px;margin:6px 0 8px}
+#top button{height:52px;border-radius:14px;background:var(--s1)}#top button:active{background:var(--s2)}
+#pick{flex:1;padding:0 8px;text-align:center;line-height:1.15}#pl{display:flex;align-items:center;justify-content:center;gap:8px;height:22px}#emb .bd i{width:auto;min-width:22px;height:22px;padding:0 3px;margin-left:-2px;border-radius:11px}#emb .bd i:first-child{margin-left:0}#emb:empty{display:none}#pick b{display:block;font-weight:600;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#kind{font-size:13px;color:var(--dim)}
+#vu{display:flex;align-items:center;gap:8px;height:22px;margin-top:6px}#vu svg{width:20px;height:20px;margin:0;flex:none;color:var(--dim)}#vuc{flex:1;height:18px}#vut{width:52px;flex:none;text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#tools{display:flex;align-items:center;height:44px}#tools button{height:44px;min-width:42px;border-radius:12px}#tools button:disabled{opacity:.3}
+#ab{padding:0 10px;font-size:14px}#ab:disabled{display:none}#ab[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#rec i{display:block;width:13px;height:13px;border-radius:50%;background:var(--hot);margin:auto}#rec[aria-pressed=true]{background:var(--hot)}#rec[aria-pressed=true] i{background:var(--onhot);border-radius:2px}
+#bar{display:flex;gap:5px;height:12px;margin:0 2px 8px}#bar i{flex:1;border-radius:6px;background:var(--s2)}#bar .a{background:var(--ink)}#bar .z{background:var(--hot)}#bar .g{background:var(--go)}#bar .s{box-shadow:inset 0 0 0 2px var(--go)}
+#gr.go{background:var(--go);color:var(--ongo)}#gr.on{background:var(--hot);color:var(--onhot)}
+#tools #ab:disabled{display:none}#say{flex:1;font-weight:600;padding-left:2px;font-size:14px;line-height:17px;max-height:34px;overflow:hidden}#say.al{color:var(--hot)}#say.go{color:var(--go)}
+.nx{width:52px;flex:none}
+#keys{display:flex;gap:8px;margin-top:4px}
+#power{width:46px;height:46px;flex:none;border-radius:14px;background:var(--hot);color:var(--onhot)}#power.on{background:var(--s1);color:var(--hot)}
+.seg{display:flex;border-radius:14px;background:var(--s1);padding:3px;flex:1}
+.seg button{flex:1 1 auto;min-height:40px;border-radius:11px;font-weight:600;color:var(--dim)}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}.seg :disabled{opacity:.35}
+
+#bench{grid-area:bench;display:flex;flex-direction:column;margin-top:6px}
+#tabs{display:flex;overflow-x:auto;scrollbar-width:none;flex:none;padding:0 6px}
+#tabs button{flex:1 0 auto;height:42px;padding:0 6px;font-weight:600;color:var(--dim)}
+#tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -2px 0 var(--hot)}
+#panel{overflow-y:auto;flex:1;padding:8px 12px 10px;overscroll-behavior:contain}
+.note{color:var(--dim);max-width:60ch;margin:2px 2px 8px}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px}
+.mods button{min-height:46px;border-radius:12px;padding:4px;background:var(--s1);font-weight:600;line-height:1.1;transition:background .08s}
+.mods button:active{background:var(--s2)}.mods [aria-pressed=true]{background:var(--hot);color:var(--onhot)}
+.mods .o{background:none;box-shadow:inset 0 0 0 1.5px var(--s2)}.mods :disabled{opacity:.4}
+.bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:6px}
+.kn{position:relative;overflow:hidden;height:46px;border-radius:12px;background:linear-gradient(var(--s2),var(--s2)) 0 0/calc(var(--p)*100%) 100% no-repeat var(--s1);display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 11px;font-size:14px;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;white-space:nowrap}
+.kn::after{content:"";position:absolute;bottom:0;left:calc(var(--s)*100% - 1px);width:2px;height:7px;background:var(--dim)}
+.kn output{font-weight:600;font-variant-numeric:tabular-nums}.kn.ch{background-image:linear-gradient(color-mix(in srgb,var(--hot) 32%,var(--s1)) 0 0)}
+.opt{display:flex;align-items:center;gap:8px;margin-bottom:6px}.opt>span{width:78px;flex:none;font-weight:600;padding-left:2px}.bars+.opt{margin-top:6px}
+.fr{display:flex;align-items:center;gap:6px;margin-bottom:6px}.fr button{width:46px;height:44px;border-radius:12px;background:var(--s1);font-size:22px}.fr b{min-width:104px;text-align:center;font-weight:600}.fr small{color:var(--dim);font-size:13px;line-height:1.25;flex:1;text-align:right}
+#strip,#pipes{width:100%;display:block}#strip{height:88px;touch-action:none;cursor:grab;margin-bottom:4px}#pipes{height:40px;margin-bottom:8px}
+#strip text{font:500 12px var(--head);fill:var(--dim)}#strip .n{fill:var(--bg);font-weight:600;font-size:13px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+a{color:inherit}
+
+#dock{grid-area:dock;display:flex;gap:8px;padding:6px 12px 12px;height:clamp(124px,21vh,184px)}
+.pad{position:relative;overflow:hidden;flex:1;border-radius:18px;background:var(--s1);touch-action:none;font-weight:600}
+.pad i{position:absolute;inset:0;background:var(--s2);transform:scaleY(var(--v,0));transform-origin:bottom}#gas i{background:var(--hot)}
+.pad span{position:absolute;left:0;right:0;bottom:12px}#gas.dn span{color:var(--onhot)}
+#hold{flex:0 0 74px;border-radius:18px;background:var(--s1);font-weight:600;line-height:1.2}#hold[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#gate{flex:1;touch-action:none;cursor:grab;border-radius:18px;background:var(--s1)}
+#gate svg{width:100%;height:100%;display:block}#gate path{stroke:var(--s2);stroke-width:7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#gate text{font:600 15px var(--head);fill:var(--dim);text-anchor:middle;dominant-baseline:central}#gate circle{fill:var(--ink);transition:cx .09s,cy .09s}#gate .k{fill:var(--bg);font-size:19px}#gate.bad circle{fill:var(--hot)}
+#paddles{flex:1;flex-direction:column;gap:8px}#paddles button{flex:1;border-radius:18px;background:var(--s1);font-size:30px;line-height:1}#paddles button:active{background:var(--s2)}#paddles .on{background:var(--hot);color:var(--onhot)}
+#clutch i{background:var(--ink)}#clutch.dn span{color:var(--bg)}
+#stick{position:relative;flex:1.15;border-radius:18px;background:var(--s1);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stick::before{content:"";position:absolute;left:50%;top:22%;bottom:22%;width:8px;margin-left:-4px;border-radius:4px;background:var(--s2)}
+#stick button{position:absolute;left:0;right:0;height:50%;font-size:14px;font-weight:600;color:var(--dim);display:flex;justify-content:center;touch-action:none}#sdn{top:0;padding-top:7px;align-items:flex-start}#sup{bottom:0;padding-bottom:7px;align-items:flex-end}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:600;font-size:25px;pointer-events:none;transform:translateY(var(--y,0));transition:transform .12s}#stick.drag #knob{transition:none}#stick.bad #knob{background:var(--hot);color:var(--onhot)}
+[data-mode=manual].seq :is(#clutch,#brake){flex:.8}[data-mode=manual].seq #gas{flex:1.6}
+#clutch,#brake,#gate,#paddles,#stick{display:none}[data-mode=manual].seq #stick{display:block}
+:is([data-mode=auto],[data-mode=paddle],[data-mode=manual]) #brake,[data-mode=manual] #clutch,[data-mode=manual].pick #gate{display:block}
+[data-mode=paddle] #paddles{display:flex}
+:is([data-mode=auto],[data-mode=paddle],[data-mode=manual]) #hold,[data-mode=manual].pick #gas{display:none}
+[data-mode=auto] #gas{flex:1.7}[data-mode=paddle] #gas{flex:1.5}[data-mode=manual] :is(#gas,#gate){flex:2.1}
+[data-mode=manual] #dock{height:clamp(150px,25vh,210px)}
+
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(100%,560px);max-width:none;max-height:88%;margin:auto auto 0;border-radius:18px 18px 0 0;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#000000a6}
+.sh{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;align-items:center;padding:8px 8px 6px 16px}.sh h2{flex:1;margin:0;font-size:24px}.sh button{width:44px;height:44px}
+.in{padding:0 16px 24px}
+.li{display:flex}.li button:first-child{flex:1;text-align:left;padding:9px 10px;border-radius:10px;min-height:52px;line-height:1.25}
+.li b{font:700 18px/1.2 var(--head);display:block}.li span{font-size:14px;color:var(--dim)}
+.li [aria-current=true]{background:var(--ink);color:var(--bg)}.li [aria-current=true] span{color:inherit}
+.li .x{width:48px}
+.f{display:flex;gap:8px;margin:6px 0 14px}.f input{flex:1;height:48px;border-radius:10px;border:2px solid var(--dim);background:var(--bg);padding:0 12px;font-size:16px}
+.big{min-height:48px;padding:0 18px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}
+audio{width:100%;margin:6px 0 12px}.dl{display:inline-flex;align-items:center;text-decoration:none}a{color:inherit}
+
+@media(max-height:720px) and (max-width:899px){#top{margin:4px 0 6px}#top button{height:48px}#keys{margin-top:0}#bench{margin-top:0}}
+/* tuning stays out of the way until asked for */
+#tune{display:flex;align-items:center;gap:7px;padding:0 14px;background:var(--s1);font-weight:600}#tune svg{margin:0}#tune b{font-weight:600}#tune[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+body:not(.tune) :is(#bench,#ab,#undo,#save,#rec){display:none!important}
+/* maker badges */
+.bd i{position:relative;z-index:1}.bd i:nth-child(1){z-index:3}.bd i:nth-child(2){z-index:2}
+.bd{display:flex!important;flex:none;isolation:isolate}.bd i{width:36px;height:36px;flex:none;margin-left:-5px;border-radius:50%;display:grid;place-items:center;font:600 13px/1 var(--head);letter-spacing:-.02em;color:#fff;box-shadow:0 0 0 2px var(--s1)}.bd i:first-child{margin-left:0}.bd .n{background:var(--s2);color:var(--ink)}
+.li [aria-current=true] .bd{opacity:1!important}.li [aria-current=true] .bd i{box-shadow:0 0 0 2px var(--ink)}
+.li button:first-child{display:flex;align-items:center;gap:10px}.li button>div{flex:1}
+/* engine list */
+dialog{border:0;padding:0;width:min(100%,560px);max-width:none;max-height:88vh;margin:auto auto 0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.sh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:10px 8px 6px 16px;background:var(--bg)}.sh h2{margin:0;font-size:20px}.sh button{width:46px;height:46px;flex:none}
+.in{padding:0 12px 24px}
+#cats{position:sticky;top:62px;z-index:2;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px 10px;background:var(--bg)}
+#cats button{flex:none;height:44px;padding:0 14px;border-radius:12px;background:var(--s1);font-weight:600}#cats [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.in h2{scroll-margin-top:122px;font-size:15px;font-weight:600;color:var(--dim);margin:14px 4px 6px}#cats+h2{margin-top:2px}
+.li{display:flex;gap:6px;margin-bottom:6px}.li button{border-radius:14px;background:var(--s1)}.li button:first-child{flex:1;text-align:left;min-height:62px;padding:9px 14px}
+.li b{display:block;font-size:17px;font-weight:600;line-height:1.25}.li span{display:block;font-size:14px;line-height:1.3;color:var(--dim)}
+.li [aria-current=true]{background:var(--ink);color:var(--bg)}.li [aria-current=true] span{color:inherit;opacity:.75}.li .x{width:52px;flex:none}
+@media(min-width:900px){
+ body{grid-template:minmax(0,1fr) auto/minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:"stage bench" "dock bench"}
+ #stage{display:flex;flex-direction:column;padding:16px 32px 0}#bar{height:18px;margin:10px 0}#pick b{font-size:23px}#top button{height:62px}#say{font-size:17px;height:28px}
+ #bench{margin:0;padding:16px 20px;background:light-dark(#e4e7e8,#151718)}.kn,.mods button{height:54px}#dock{padding:16px 32px 28px;height:180px}
+ dialog{margin:auto;border-radius:18px}
+}
+/* ---- the dash: speedo big, revs small, gear between; in Rev the car stands still, so the two dials trade places ---- */
+#cluster{display:grid;gap:6px 12px;grid-template:minmax(0,1fr) auto/minmax(0,1.62fr) minmax(0,1fr);grid-template-areas:"big gear" "big small"}
+#spdbox,[data-mode=rev] #dialbox{grid-area:big}#dialbox,[data-mode=rev] #spdbox{grid-area:small}
+#cluster svg{display:block;width:100%;margin:auto}
+#cluster text{font-family:var(--head);font-weight:600;fill:var(--ink);text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+#cluster .nm{font-size:14.500px}#cluster .va{font-size:42px;letter-spacing:-.03em}#cluster .un{font-size:14px;font-weight:500;fill:var(--dim)}#cluster .sb{font-size:15px}
+#dialbox .va{font-size:36px}[data-mode=rev] #dialbox .va{font-size:40px}
+/* the small dial drops its numbers and keeps the needle, the value and the unit */
+:is(body:not([data-mode=rev]) #dialbox,[data-mode=rev] #spdbox) :is(.nm,.sb,.x){display:none}
+:is(body:not([data-mode=rev]) #dialbox,[data-mode=rev] #spdbox) .va{font-size:48px}
+:is(body:not([data-mode=rev]) #dialbox,[data-mode=rev] #spdbox) .un{font-size:25px;transform:translateY(12px)}
+#gr{grid-area:gear;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:20px;background:var(--s1);font-weight:600;min-height:0}
+#gn{font-size:min(10.500vh,24vw,190px);line-height:.78;font-variant-numeric:tabular-nums}#gof{font-size:14px;line-height:1;font-weight:500;color:var(--dim)}#gof:empty{display:none}
+#gr:is(.go,.on) #gof{color:inherit}
+/* the engine, cylinder by cylinder */
+#eng{margin-top:8px}
+#ord{display:flex;justify-content:center;gap:4px;font-size:16px;font-weight:600;color:var(--dim);font-variant-numeric:tabular-nums}#ord b{flex:1 1 0;max-width:46px;height:30px;line-height:30px;text-align:center;border-radius:9px;background:var(--s1);font-weight:600}@media(max-width:899px){#ord:has(b:nth-child(13)){font-size:13px;gap:2px}}#ord .on{background:var(--ink);color:var(--bg)}#ord .cut{opacity:.35}
+#top,#bar,#eng,#vu,#tools,#keys{flex:none}
+@media(max-width:899px){
+ .tune #tune{padding:0;justify-content:center;margin-left:4px}.tune #tune b{display:none}
+ body:not(.tune){grid-template:minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"stage" "dock"}
+ body:not(.tune) #stage{display:flex;flex-direction:column}
+ body:not(.tune) #cluster{margin:auto 0;grid-template-columns:min(62%,33vh) minmax(0,1fr)}
+ body:not(.tune) #dock{height:clamp(130px,26vh,250px)}
+ body:not(.tune) #gr{flex-direction:row;gap:9px}
+ .tune #cluster{grid-template:auto/minmax(0,1.350fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"big gear small";align-items:center}
+ .tune #gr{align-self:stretch}.tune #gn{font-size:min(11vh,20vw)}.tune #eng{display:none}
+ .tune #cluster :is(.nm,.sb,.x){display:none}.tune #cluster .va{font-size:48px}.tune #cluster .un{font-size:21px;transform:translateY(8px)}
+ .tune:not([data-mode=rev]) #dialbox .un,.tune[data-mode=rev] #spdbox .un{font-size:28px}
+}
+@media(min-width:900px){
+ #dock,body:not(.tune) #dock{height:152px}
+ body:not(.tune){grid-template:minmax(0,1fr) auto/minmax(0,1000px);grid-template-areas:"stage" "dock";justify-content:center}
+ #cluster{margin:auto 0;gap:28px;align-items:center;justify-content:center;grid-template:auto/min(40%,calc(116vh - 595px)) minmax(0,260px) min(28%,calc(82vh - 420px));grid-template-areas:"big gear small"}
+ #gr{align-self:stretch}#gn{font-size:min(14vw,26vh,220px)}#gof{font-size:18px}
+ #ord{font-size:19px;gap:6px}#ord b{max-width:64px;height:38px;line-height:38px}
+}
+/* phone on its side: dash left, pedals right */
+@media(max-height:560px) and (min-width:560px){
+ body,body:not(.tune){grid-template:minmax(0,1fr)/minmax(0,1.350fr) minmax(0,1fr);grid-template-areas:"stage dock";justify-content:stretch}
+ body.tune{grid-template:minmax(0,1fr) 116px/minmax(0,1.350fr) minmax(0,1fr);grid-template-areas:"stage bench" "stage dock"}
+ #stage{display:flex;flex-direction:column;padding:2px 6px 6px 12px}#eng{display:none}
+ #top{margin:4px 0 6px}#top button{height:44px}#pick b{font-size:16px}#bar{margin:0 2px 4px}
+ body #cluster,body:not(.tune) #cluster,.tune #cluster{margin:auto 0;gap:12px;align-items:center;grid-template:auto/min(40%,46vh) minmax(0,1fr) min(28%,33vh);grid-template-areas:"big gear small"}
+ #gr{align-self:stretch}#gn,.tune #gn{font-size:26vh}body:not(.tune) #gr{flex-direction:column;gap:4px}#dock{height:auto}
+ body #dock,body:not(.tune) #dock{height:auto;padding:10px 12px 10px 4px}#bench{margin:0;padding:4px 0;background:none}
+}
+@media(max-height:560px) and (max-width:559px){#eng{display:none}}
+</style></head><body>
+<section id="stage">
+ <div id="top">
+  <button class="nx" id="prev" aria-label="Previous engine"><svg class="i"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button id="pick" aria-haspopup="dialog" title="All engines"><b id="ename">Loading engines</b><div id="pl"><span id="kind">&nbsp;</span><div id="emb"></div></div></button>
+  <button class="nx" id="next" aria-label="Next engine"><svg class="i"><path d="M9 5l7 7-7 7"/></svg></button>
+ </div>
+ <div id="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+ <div id="cluster">
+  <div id="spdbox"><svg id="sdial" viewBox="0 0 200 172" role="img" aria-label="Speedometer"></svg></div>
+  <div id="gr" role="img" aria-label="Gear"><b id="gn">N</b><span id="gof"></span></div>
+  <div id="dialbox"><svg id="dial" viewBox="0 0 200 172" role="img" aria-label="Rev counter"></svg></div>
+ </div>
+ <div id="eng" role="img" aria-label="Firing order"><div id="ord"></div></div>
+ <div id="vu" role="meter" aria-label="Sound level" aria-valuemin="-48" aria-valuemax="0"><svg class="i"><path d="M3 8v5h3.500L11 17V4L6.500 8zM14 8a4 4 0 010 5"/></svg><canvas id="vuc"></canvas><b id="vut">&minus;48 dB</b></div><div id="tools"><p id="say" role="status"></p>
+  <button id="ab" aria-pressed="false" disabled>Stock</button>
+  <button id="undo" aria-label="Undo" disabled><svg class="i"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 010 11h-3"/></svg></button>
+  <button id="save" aria-label="Save and share"><svg class="i"><path d="M6 3h12v18l-6-5-6 5z"/></svg></button>
+  <button id="rec" aria-label="Record" aria-pressed="false"><i></i></button>
+  <button id="tune" aria-expanded="false" aria-controls="bench" aria-label="Tune the engine"><svg class="i"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg><b>Tune</b></button></div>
+ <div id="keys"><button id="power" aria-label="Start engine" disabled><svg class="i"><path d="M12 3v9M6.500 6.500a8 8 0 1011 0"/></svg></button>
+ <div class="seg" id="modes" role="group" aria-label="Driving mode">
+  <button data-m="rev">Rev</button><button data-m="auto">Auto</button><button data-m="paddle">Paddle</button><button data-m="manual" data-s="0" aria-label="Sequential">Seq</button><button data-m="manual" data-s="1" aria-label="H-pattern">H-gate</button><button data-m="demo">Demo</button>
+ </div></div>
+</section>
+<section id="bench"><div id="tabs" role="tablist"></div><div id="panel" role="tabpanel"></div></section>
+<section id="dock" aria-label="Driving controls">
+ <button id="hold" aria-pressed="false">Hold<br>gas</button>
+ <button class="pad" id="clutch"><i></i><span>Clutch</span></button>
+ <button class="pad" id="brake"><i></i><span>Brake</span></button>
+ <div id="paddles"><button id="up" aria-label="Gear up">+</button><button id="down" aria-label="Gear down">−</button></div>
+ <div id="stick" role="group" aria-label="Sequential gear stick"><button id="sdn" aria-label="Gear down">− push</button><button id="sup" aria-label="Gear up">+ pull</button><div id="knob" aria-hidden="true">N</div></div>
+ <div id="gate" role="group" aria-label="Gear lever"></div>
+ <button class="pad" id="gas"><i></i><span>Gas</span></button>
+</section>
+<dialog id="dlg"><div class="sh"><h2 id="dt"></h2><button id="dx" aria-label="Close"><svg class="i"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="in" id="di"></div></dialog>
+
+<script src="engine.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+// ---------- parameters: the first 25 match enum Param in bridge.cpp, the last two are done here ----------
+const K={litres:0,idle:1,redline:2,inertia:3,comp:4,burn:5,breath:6,cam:7,hdrDia:8,pipeLen:9,pipeDia:10,open:11,cross:12,steep:13,crackle:14,hiss:15,blown:16,boost:17,spool:18,whistle:19,bov:20,ex:21,intake:22,mech:23,gear:24,hdrLen:25,hdrOdd:26};
+const pct=x=>Math.round(x*100)+'%', mul=x=>'× '+x.toFixed(2);
+// key, tab, label, hint, min, max, log, format
+const SL=[
+ ['litres','engine','Size','Bigger is deeper and slower',.05,40,1,x=>x<1?Math.round(x*1000)+' cc':x.toFixed(1)+' L'],
+ ['redline','engine','Redline','How high it screams',1500,20000,1,x=>Math.round(x/50)*50+' rpm'],
+ ['idle','engine','Idle speed','',350,4500,1,x=>Math.round(x/10)*10+' rpm'],
+ ['inertia','engine','Flywheel','Light snaps up and down, heavy swings',.004,14,1,x=>x<.1?x.toFixed(3):x.toFixed(2)],
+ ['cam','engine','Cam overlap','Lopes and shakes at idle',0,30,0,x=>Math.round(x)+'°'],
+ ['burn','engine','Rough running','How much each bang differs',0,.4,0,pct],
+ ['breath','engine','Valve size','How freely it breathes',.5,2.2,0,mul],
+ ['comp','engine','Compression','',6,20,0,x=>x.toFixed(1)+' : 1'],
+ ['open','pipes','Muffler','Left is quiet and dull, right is a straight pipe',.2,3,1,x=>x<.6?'Quiet':x<.9?'Muffled':x<1.15?'Stock':x<1.9?'Sporty':'Open'],
+ ['steep','pipes','Rasp','Sharpens loud pulses into a tearing edge',0,2,0,pct],
+ ['crackle','pipes','Pops and bangs','Rev it, then let go of the gas',0,1,0,pct],
+ ['pipeLen','pipes','Pipe length','Long is low, short is nasal',.3,3,1,mul],
+ ['pipeDia','pipes','Pipe width','',.5,1.8,0,mul],
+ ['hdrLen','pipes','Header length','',.3,3,1,mul],
+ ['hdrOdd','pipes','Uneven headers','The off-beat boxer rumble',0,1.5,0,pct],
+ ['cross','pipes','X-pipe','Blends the two banks together',0,1,0,pct],
+ ['hiss','pipes','Exhaust hiss','',0,2,0,pct],
+ ['boost','boost','Boost','',.1,2.5,0,x=>x.toFixed(1)+' bar'],
+ ['spool','boost','Spool time','Small and quick, or big and lazy',.3,3,1,mul],
+ ['whistle','boost','Whistle','',0,3,0,pct],
+ ['ex','mix','Exhaust','',0,2,0,pct],['intake','mix','Intake growl','',0,1.5,0,pct],['mech','mix','Valves and block','',0,1.5,0,pct],['gear','mix','Gear whine','Heard when driving in gear',0,1.5,0,pct]];
+const TABS=[['mods','Mods'],['fire','Cylinders'],['engine','Engine'],['pipes','Exhaust'],['boost','Boost'],['mix','Mix']];
+const near=(a,b)=>Math.abs(a-b)<1e-4*(1+Math.abs(b));
+const MODS=[
+ ['Straight pipe','No mufflers at all',s=>({open:2.8,steep:s.steep+.35,hiss:Math.max(s.hiss,1.3)})],
+ ['Pops and bangs','Lift off to hear it',()=>({crackle:1})],
+ ['Lumpy cam','Shaky, loping idle',s=>({cam:22,burn:Math.max(.14,s.burn),idle:s.idle*1.08})],
+ ['Big turbo','Whistle and whoosh',()=>({blown:1,boost:1.4,spool:1.3,whistle:1.8,bov:1})],
+ ['Turbo flutter','Stu-tu-tu on lift',()=>({blown:1,boost:1.6,spool:.8,whistle:1.4,bov:2})],
+ ['Supercharger','Whines with the revs',s=>({blown:2,boost:.8,whistle:1.8,intake:Math.max(.55,s.intake)})],
+ ['Off-beat rumble','Unequal headers',()=>({hdrOdd:1})],
+ ['Race flywheel','Revs snap up and down',s=>({inertia:s.inertia*.35})],
+ ['Screamer','Redline 35% higher',s=>({redline:Math.min(20000,s.redline*1.35),breath:Math.min(2.2,s.breath*1.25)})],
+ ['Monster size','Four times bigger',s=>({litres:Math.min(40,s.litres*4),redline:s.redline*.6,inertia:Math.min(14,s.inertia*4),idle:Math.max(350,s.idle*.75)})],
+ ['Pocket size','A fifth of the size',s=>({litres:Math.max(.05,s.litres*.2),redline:Math.min(20000,s.redline*1.3),inertia:s.inertia*.25})],
+ ['Night mode','Quiet and polite',s=>({open:.35,steep:s.steep*.5,crackle:0,hiss:s.hiss*.5})]];
+const GROUPS=[['Nissan GT-R',['Skyline GT-R S20','GT-R R32 RB26','GT-R R33 RB26','GT-R R34 RB26','GT-R R35 VR38']],
+ ['Toyota and Supra',['Supra Mk3 7M','Supra Mk4 2JZ','GR Supra B58','Chaser 1JZ','AE86 4A-GE','Celica 3S-GTE','GR Yaris G16E','Lexus LFA 1LR']],
+ ['V engines',['Muscle V8','Supercharged V8','Flat-plane V8','VQ35 Trumpet V6','Exotic V10','Grand Prix V10','Grand Tourer V12','Cosworth GMA V12']],
+ ['Fours, fives and sixes',['Air-cooled Flat-six','Turbo Straight-six','Rally Five-cylinder','Hot Hatch Four','Boxer Four Turbo','2.0 TSI EA888','1.9 TDI','VW Type 1 Flat-four','2 AM Fart Can Civic']],
+ ['Bikes',['Superbike Four','Street Triple','Ducati Monster 900','KTM 790 Duke','Cruiser V-twin','Two-stroke Dirt Bike']],
+ ['Rotaries and oddballs',['Twin-rotor Rotary','4-Rotor Wankel','Fart Engine']],
+ ['Heavy and airborne',['Semi-truck Diesel','Radial Aircraft','Fighter-plane V12']]];
+
+// Who uses this kind of engine. Badges are initials in the maker's colours, not the real logos.
+const MAKERS={Nissan:['NI','#c3002f'],Toyota:['TO','#d6001c'],Lexus:['LX','#33383d'],BMW:['BMW','#0b63ad'],Morgan:['MO','#1f4a35'],Ineos:['IN','#5b4a3a'],Yamaha:['YA','#4b2a8c'],Chevrolet:['CH','#8a6410'],Ford:['FO','#12407f'],Dodge:['DO','#9c1420'],Ferrari:['FE','#b3131b'],McLaren:['MC','#b04a00'],Lamborghini:['LA','#6e5a00'],Audi:['AU','#4a4f55'],'Aston Martin':['AM','#00594f'],Honda:['HO','#b80f1e'],Renault:['RE','#7a6200'],Porsche:['PO','#7c1f2b'],Subaru:['SU','#123a8c'],Mazda:['MA','#5c1f33'],NSU:['NSU','#24527a'],'Harley-Davidson':['HD','#a84300'],Indian:['IN','#7d1a1a'],Kawasaki:['KA','#2f7a12'],Suzuki:['SZ','#0c4a94'],KTM:['KTM','#b34700'],Beta:['BE','#a3121c'],Volvo:['VO','#1c3f6e'],Scania:['SC','#0f3d66'],DAF:['DAF','#0a5a8a'],Wright:['WR','#4d5a2a'],Shvetsov:['SH','#7a2a2a'],'Rolls-Royce':['RR','#40245c'],Packard:['PA','#7a3b1e'],VW:['VW','#0b2f6b'],Skoda:['SK','#1a6b3c'],SEAT:['SE','#8c2f1f'],Triumph:['TR','#1f3f7a'],Cosworth:['CO','#1d5c8c'],'Gordon Murray':['GMA','#3a3f45'],Infiniti:['IF','#3f3a55'],Ducati:['DU','#b01018'],CFMOTO:['CF','#0a6470'],'Mercedes':['ME','#3c4a52']};
+const USED={'Skyline GT-R S20':'Nissan','GT-R R32 RB26':'Nissan','GT-R R33 RB26':'Nissan','GT-R R34 RB26':'Nissan','GT-R R35 VR38':'Nissan','Supra Mk3 7M':'Toyota','Supra Mk4 2JZ':'Toyota','GR Supra B58':'BMW,Toyota,Morgan,Ineos','Chaser 1JZ':'Toyota','AE86 4A-GE':'Toyota,Chevrolet','Celica 3S-GTE':'Toyota','GR Yaris G16E':'Toyota,Lexus','Lexus LFA 1LR':'Lexus,Toyota,Yamaha',
+ 'Muscle V8':'Chevrolet,Ford,Dodge','Supercharged V8':'Dodge,Ford,Chevrolet','Flat-plane V8':'Ferrari,McLaren,Ford,Chevrolet','VQ35 Trumpet V6':'Nissan,Infiniti,Renault','Exotic V10':'Lamborghini,Audi','Grand Prix V10':'Ferrari,BMW,Renault,Honda,Toyota,Mercedes','Grand Tourer V12':'Ferrari,Aston Martin,BMW','Cosworth GMA V12':'Gordon Murray,Cosworth',
+ 'Air-cooled Flat-six':'Porsche','Turbo Straight-six':'BMW,Toyota,Nissan','Rally Five-cylinder':'Audi','Hot Hatch Four':'Honda,Renault','Boxer Four Turbo':'Subaru','2.0 TSI EA888':'VW,Audi,Skoda,SEAT','1.9 TDI':'VW,Audi,Skoda,SEAT','VW Type 1 Flat-four':'VW','2 AM Fart Can Civic':'Honda',
+ 'Superbike Four':'Honda,Kawasaki,Suzuki,BMW','Street Triple':'Triumph','Ducati Monster 900':'Ducati','KTM 790 Duke':'KTM,CFMOTO','Cruiser V-twin':'Harley-Davidson,Indian','Two-stroke Dirt Bike':'KTM,Beta','Twin-rotor Rotary':'Mazda,NSU','4-Rotor Wankel':'Mazda','Semi-truck Diesel':'Volvo,Scania,DAF','Radial Aircraft':'Wright,Shvetsov','Fighter-plane V12':'Rolls-Royce,Packard'};
+const usedBy=n=>(USED[n]||'').split(',').filter(Boolean);
+const badges=n=>{const u=usedBy(n),show=u.length>3?u.slice(0,2):u;return u.length?`<span class="bd" role="img" aria-label="Used by ${u.join(', ')}">${show.map(m=>`<i style="background:${MAKERS[m][1]}">${MAKERS[m][0]}</i>`).join('')}${u.length>3?`<i class="n">+${u.length-2}</i>`:''}</span>`:''};
+
+// ---------- audio: two workers simulate, one sink plays ----------
+// While one worker plays, the other builds the changed engine; then they swap, with a crossfade.
+function workerMain(){
+ let x,port,active=false,need=0,first=true,n=0;
+ const N=512, str=p=>{const u=new Uint8Array(x.memory.buffer);let e=p;while(u[e])e++;return new TextDecoder().decode(u.slice(p,e))};
+ const pcm=()=>new Float32Array(x.memory.buffer,x.fo_pcm(),N*2).slice(), tel=()=>Array.from(new Float64Array(x.memory.buffer,x.fo_tel(),28)), carry=(d,w)=>{new Float64Array(x.memory.buffer,x.fo_tel(),28).set(d);x.fo_carry(w)};
+ const ctl=c=>{if(c.opts)x.fo_opts(...c.opts);if(c.ped)x.fo_pedals(...c.ped);if(c.mic)x.fo_mic(...c.mic);
+  if(c.fire)for(const f of c.fire)x.fo_fire(...f);if(c.gains)x.fo_gains(...c.gains);if(c.shift&&x.fo_shift(c.shift)===2)postMessage({t:'fast'});
+  if(c.neutral)x.fo_neutral();if(c.gear){const r=x.fo_gear(...c.gear);if(r>1)postMessage({t:'gear',r})}if(c.power)x.fo_power();if(c.cold)x.fo_cold()};
+ const pump=()=>{while(active&&need>0){need--;const ok=x.fo_render(N,first?0:1,1);first=false;
+   if(!ok){active=false;port.postMessage(new Float32Array(N*2));postMessage({t:'fail'});return}
+   const b=pcm();port.postMessage(b,[b.buffer]);if(!(n++&1))postMessage({t:'tel',d:tel()})}};
+ const setup=m=>{x.fo_base(m.base);m.v.forEach((v,i)=>x.fo_set(i,v));for(const c of m.cyl)x.fo_cyl(...c)};
+ onmessage=async e=>{const m=e.data;
+  if(m.t==='init'){port=m.port;const mod=await WebAssembly.compile(m.bytes),imp={};
+   for(const i of WebAssembly.Module.imports(mod))(imp[i.module]??={})[i.name]=()=>0;
+   x=(await WebAssembly.instantiate(mod,imp)).exports;x._initialize?.();const c=x.fo_init(),l=[];for(let i=0;i<c;i++)l.push(JSON.parse(str(x.fo_info(i))));
+   port.onmessage=()=>{need=Math.min(need+1,40);pump()};postMessage({t:'specs',l})}
+  else if(m.t==='morph'){if(!active)return;setup(m);if(!x.fo_morph())postMessage({t:'nomorph'})}
+  else if(m.t==='calib'){setup(m);x.fo_build();postMessage({t:'gains',g:[0,1,2,3].map(i=>x.fo_gain(i))})}
+  else if(m.t==='build'){setup(m);x.fo_build();
+   if(m.warm){const d=m.warm.slice();d[0]=Math.max(d[0],m.v[1]*.8);d[18]=1;x.fo_mic(...m.mic);carry(d,6144)}
+   postMessage({t:'ready'})}
+  else if(m.t==='handoff'){let d=null;if(active){const ok=x.fo_render(N,1,0);d=ok?tel():null;port.postMessage({tail:ok?pcm():new Float32Array(N*2)})}else port.postMessage({tail:new Float32Array(N*2)});
+   active=false;need=0;postMessage({t:'state',d})}
+  else if(m.t==='go'){ctl({opts:m.ctl.opts,mic:m.ctl.mic});const d=m.state;
+   if(d&&!(d[18]&&d[0]<m.idle*.7))carry(d,0);else if(!m.off)x.fo_start(m.cold);
+   ctl({ped:m.ctl.ped,fire:m.ctl.fire});active=true;first=true;pump()}
+  else if(m.t==='c'&&x&&active)ctl(m)}}
+class Sink{
+ constructor(ports,done){this.p=ports;this.q=[];this.at=0;this.act=0;this.fly=0;this.goal=4;this.ran=false;this.tail=null;this.rec=null;this.done=done;
+  ports.forEach((p,i)=>p.onmessage=e=>{const d=e.data;
+   if(d.tail){this.tail=d.tail;this.act=1-i;this.fly=0;this.ask();return}
+   this.fly=Math.max(0,this.fly-1);if(this.tail){for(let k=0;k<d.length;k++)d[k]+=this.tail[k];this.tail=null}this.q.push(d)})}
+ ask(){while(this.q.length+this.fly<this.goal){this.fly++;this.p[this.act].postMessage(1)}}
+ record(on){if(on)this.rec=[];else{const r=this.rec;this.rec=null;this.done(r||[])}}
+ pull(L,R){for(let i=0;i<L.length;i++){
+   if(!this.q.length){if(this.tail){this.q.push(this.tail);this.tail=null}
+    else{if(this.ran){this.ran=false;this.goal=Math.min(this.goal+2,24)}L[i]=R[i]=0;continue}}
+   const c=this.q[0];if(!this.ran&&this.q.length<Math.min(3,this.goal)&&this.at===0){L[i]=R[i]=0;continue}
+   this.ran=true;L[i]=c[this.at++];R[i]=c[this.at++];
+   if(this.at>=c.length){if(this.rec&&this.rec.length<12000)this.rec.push(c);this.q.shift();this.at=0}}
+  this.ask()}}
+const blob=s=>URL.createObjectURL(new Blob([s],{type:'text/javascript'}));
+let ctx,vol,sink,W=[],act=0,ready=false,busy=false,again=null,wait=[];
+const reply=(w,t)=>new Promise(r=>w.wait={t,r});
+function makeWorkers(){
+ const bytes=Uint8Array.from(atob(window.FIRING_ORDER_WASM),c=>c.charCodeAt(0)),url=blob('('+workerMain+')()'),ends=[];
+ for(let i=0;i<2;i++){const w=new Worker(url),ch=new MessageChannel();ends.push(ch.port1);W.push(w);
+  w.onmessage=e=>{const m=e.data;if(w.wait?.t===m.t){const r=w.wait.r;w.wait=null;r(m)}else if(m.t==='tel'&&i===act)T=m.d;else if(m.t==='fast')say('Too fast for that gear');else if(m.t==='gear')refused(m.r);else if(m.t==='nomorph'&&i===act)rebuild('warm');else if(m.t==='fail')blew()};
+  w.onerror=e=>say('The sound engine could not start: '+(e.message||'blocked by this browser'));
+  w.postMessage({t:'init',bytes,port:ch.port2},[ch.port2])}
+ return ends}
+async function openAudio(ends){
+ try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch{}
+ const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC({sampleRate:48000,latencyHint:'interactive'});
+ vol=ctx.createGain();vol.gain.value=volume();vol.connect(ctx.destination);{const sp2=ctx.createChannelSplitter(2);vol.connect(sp2);ears=[0,1].map(i=>{const a=ctx.createAnalyser();a.fftSize=2048;sp2.connect(a,i);return a})}ctx.resume();
+ let node;
+ try{await ctx.audioWorklet.addModule(blob(Sink+`;registerProcessor('sink',class extends AudioWorkletProcessor{constructor(o){super();this.port.onmessage=e=>{if(e.data.ports)this.s=new Sink(e.data.ports,r=>this.port.postMessage(r));else this.s?.record(e.data.rec)}}process(i,o){const[L,R]=o[0];this.s?.pull(L,R||L);return true}})`));
+  node=new AudioWorkletNode(ctx,'sink',{numberOfInputs:0,outputChannelCount:[2]});node.port.postMessage({ports:ends},ends);
+  node.port.onmessage=e=>recorded(e.data);sink={record:on=>node.port.postMessage({rec:on})};sink.kind='worklet'}
+ catch(e){node=ctx.createScriptProcessor(1024,0,2);const s=new Sink(ends,recorded);node.onaudioprocess=e=>s.pull(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));sink=s;sink.kind='script';window.__keep=node}
+ node.connect(vol)}
+
+// ---------- state ----------
+let S=[],B=null,T=null,ends,started=false,mode='rev',gasV=0,brakeV=0,clutch=0,holding=false,hist=[],stockNow=false,tab='mods',sayT=0,saved=[],hot=null;
+const mix={mic:0,vol:.8,even:1,blip:1,real:0,stick:0};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const volume=()=>mix.vol*mix.vol*1.6, say=(s,ms=3500)=>{$('say').textContent=s;sayT=performance.now()+ms};
+const sp=()=>S[B.base], cycleOf=s=>s.kind===2?360:s.kind===1?360:720;
+const unitsOf=s=>{if(s.kind!==2)return s.cyl.map(c=>[c[0],c[1],c[2]]);const r={};for(const c of s.cyl)if(!r[c[3]]||c[0]<r[c[3]][0])r[c[3]]=[c[0],c[1],c[2]];return Object.values(r)};
+const fresh=i=>({base:i,v:[...S[i].v,1,0],u:unitsOf(S[i]),cut:[]});
+const named=(s,v)=>Object.fromEntries(Object.entries(K).map(([k,i])=>[k,v[i]]));
+const changed=()=>{const f=fresh(B.base);return f.v.some((x,i)=>!near(B.v[i],x))||JSON.stringify(f.u)!==JSON.stringify(B.u)};
+const cylsFor=b=>{const s=S[b.base],f=fresh(b.base);if(JSON.stringify(f.u)===JSON.stringify(b.u)&&near(b.v[25],1)&&near(b.v[26],0))return[];
+ const len=(u,i)=>clamp(u[2]*b.v[25]*(1+b.v[26]*1.5*(i%4>1||(b.u.length<4&&i%2)?1:0)),.03,4);
+ return s.kind===2?b.u.flatMap((u,r)=>[0,1,2].map(f=>[u[0]+f*360,u[1],len(u,r),r])):b.u.map((u,i)=>[u[0],u[1],len(u,i),b.u.length===s.cyl.length?s.cyl[i][3]:-1])};
+const ctl=()=>({opts:[mode==='auto'?1:0,1,mode==='manual'?mix.real:0,mode==='demo'?1:0],mic:[mix.mic,mix.even],ped:[gasV,brakeV,clutch],fire:fires()});
+const fires=()=>B.u.flatMap((_,i)=>{const on=B.cut.includes(i)&&!stockNow?0:1;return sp().kind===2?[0,1,2].map(f=>[i*3+f,on]):[[i,on]]});
+const send=m=>ready&&W[act].postMessage({t:'c',...m});
+const persist=()=>{store.set('fo.last',{b:B,mix});};
+const setupOf=b=>({base:b.base,v:b.v.slice(0,25),cyl:cylsFor(b)});
+// how: 'warm' keeps the running engine's speed, 'start' plays the starter
+async function rebuild(how){
+ if(!started){draw();return}
+ if(busy){again=again==='start'?'start':how;return}
+ busy=true;
+ do{const h=again||how;again=null;const b=stockNow?fresh(B.base):B,nx=ready?1-act:act,w=W[nx],on=!T||T[18]>0||h==='start';
+  let p=reply(w,'ready');w.postMessage({t:'build',...setupOf(b),mic:[mix.mic,mix.even],warm:h==='warm'&&T&&on?T:null});await p;
+  if(again==='start')continue;
+  let st=null;if(ready){p=reply(W[act],'state');W[act].postMessage({t:'handoff'});st=(await p).d}
+  act=nx;w.postMessage({t:'go',state:h==='start'?null:st,idle:b.v[1],cold:h==='cold'?1:0,ctl:ctl()});ready=true}
+ while(again);
+ busy=false}
+let lastGood=null;
+function blew(){ready=false;say('That mix was too wild, going back');if(hist.length)B=JSON.parse(hist.pop());else B=fresh(B.base);ready=true;rebuild('start');render()}
+async function boot(){if(started)return true;if(!S.length)return false;started=true;sayT=0;if(!calm.matches)sweep=performance.now()+1000;openAudio(ends).then(()=>rebuild('start'));return true}
+const snap=()=>{const j=JSON.stringify(B);if(hist.at(-1)!==j){hist.push(j);if(hist.length>60)hist.shift()}};
+// Turns the running engine into the current setup, right away. The spare worker then measures its loudness.
+let calT,turn=0;
+function apply(){if(!started)return;turn++;if(busy||!ready){again=again||'warm';return}
+ W[act].postMessage({t:'morph',...setupOf(stockNow?fresh(B.base):B)});clearTimeout(calT);calT=setTimeout(calibrate,250)}
+async function calibrate(){if(busy)return;busy=true;const my=turn,w=W[1-act],p=reply(w,'gains');w.postMessage({t:'calib',...setupOf(stockNow?fresh(B.base):B)});const g=(await p).g;busy=false;
+ if(again){const h=again;again=null;rebuild(h)}else if(my===turn)send({gains:g})}
+function touched(){stockNow=false;persist();acts();apply()}
+// A short stab of gas after a change, so you hear it without reaching for the pedal.
+let blipT;
+function blip(){if(!mix.blip||!started||mode!=='rev'||gasV||brakeV||!T||!T[18])return;clearTimeout(blipT);gasV=.8;pedals();blipT=setTimeout(()=>{gasV=0;pedals()},sp().prop?1500:sp().diesel?650:380)}
+function choose(i,b){snap();B=b||fresh(i);stockNow=false;{const u=usedBy(S[B.base].name);if(u.length)say('Used by '+u.join(', '),4500)}if(S[B.base].prop&&mode!=='rev'&&mode!=='demo')setMode('rev');persist();render();if(started){gasV=holding?gasV:0;rebuild('start')}else{boot()}}
+
+// ---------- gauge ----------
+const CX=100,CY=100,AR=86,A1=2.3,P=(r,a)=>(CX+r*Math.sin(a)).toFixed(1)+' '+(CY-r*Math.cos(a)).toFixed(1), arc=(r,a,b)=>`M${P(r,a)}A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${P(r,b)}`;
+const LO=.88,HI=.97;   // measured: every engine pulls best to just before the limiter
+let scale=8000,phase=0,sweep=0,shown=0,last=0,wasUp=false,cells=[...$('bar').children];
+let vtop=300,sshown=0;
+const tick=(v,a,m,c,lb)=>{let t=`<path d="M${P(AR-13,a)}L${P(AR-(m?19:16),a)}" stroke="${c}" stroke-width="${m?2.5:1.5}"/>`;if(m){const[x,y]=P(AR-30,a).split(' ');t+=`<text class="nm" stroke="none" x="${x}" y="${y}">${lb}</text>`}return t};
+const face=(id,t,bands,val,unit,x='')=>`<g fill="none"><path d="${arc(AR,-A1,A1)}" stroke="var(--s2)" stroke-width="9"/>${bands}<path id="${id}F" d="${arc(AR,-A1,A1)}" pathLength="100" stroke-dasharray="0 200" stroke="var(--ink)" stroke-width="9"/>${t}</g><path id="${id}N" d="M97 40L99 9H101L103 40Z" fill="var(--hot)"/><text class="va" id="${val}" x="100" y="100">0</text><text class="un" x="100" y="128">${unit}</text><text class="sb" x="100" y="148"></text>${x}`;
+function dial(){const red=B.v[2];scale=red*1.1;const st=[250,500,1000,2000,4000].find(k=>scale/k<=9)||5000,A=v=>-A1+2*A1*clamp(v/scale,0,1);let t='';
+ for(let i=0;i*st/2<=scale;i++){const v=i*st/2,m=i%2===0;t+=tick(v,A(v),m,v>=red?'var(--hot)':m?'var(--ink)':'var(--dim)',st>=1000?v/1000:v/100)}
+ $('dial').innerHTML=face('r',t,`<path d="${arc(AR,A(red),A1)}" stroke="var(--hot)" stroke-width="9"/>${sp().prop?'':`<path d="${arc(AR-9,A(red*LO),A(red*HI))}" stroke="var(--go)" stroke-width="7"/>`}`,'rp','rpm',`<text class="un x" x="100" y="166">${st>=1000?'× 1000':'× 100'}</text>`);
+ vtop=Math.ceil((sp().vmax||200)*1.08/20)*20;const k=[10,20,40,50,60].find(k=>vtop/k<=6.6)||60;t='';
+ for(let i=0;i*k/2<=vtop;i++){const v=i*k/2,m=i%2===0;t+=tick(v,-A1+2*A1*v/vtop,m,m?'var(--ink)':'var(--dim)',v)}
+ $('sdial').innerHTML=face('s',t,'','spd','km/h');block()}
+// ---------- the engine, firing ----------
+// Where each firing event sits in the block: [layout, cylinder numbers in firing order]. I in line, V two banks with odd and
+// even sides, H two banks numbered one after the other, W rotors.
+const L4=[1,3,4,2],L6=[1,5,3,6,2,4],V8=[1,8,4,3,6,5,7,2],V10=[1,6,5,10,2,7,3,8,4,9],V12=[1,7,5,11,3,9,6,12,2,8,4,10];
+const LAY={'Muscle V8':['V',V8],'Supercharged V8':['V',V8],'Flat-plane V8':['H',[1,5,3,7,4,8,2,6]],'Exotic V10':['H',V10],'Grand Prix V10':['H',V10],'Lexus LFA 1LR':['H',V10],'Grand Tourer V12':['H',V12],'Fighter-plane V12':['H',V12],'Cosworth GMA V12':['H',V12],
+ 'Air-cooled Flat-six':['H',[1,6,2,4,3,5]],'Boxer Four Turbo':['V',[1,3,2,4]],'VW Type 1 Flat-four':['H',[1,4,3,2]],'VQ35 Trumpet V6':['V',[1,2,3,4,5,6]],'GT-R R35 VR38':['V',[1,2,3,4,5,6]],'Rally Five-cylinder':['I',[1,2,4,5,3]],'Superbike Four':['I',[1,2,4,3]],
+ 'Radial Aircraft':['I',[1,3,5,7,9,2,4,6,8]],'Cruiser V-twin':['V',[1,2]],'Ducati Monster 900':['V',[1,2]]};
+const layout=()=>{const n=B.u.length,s=sp();if(s.kind===2)return['W',B.u.map((_,i)=>i+1)];const l=LAY[s.name];if(l&&l[1].length===n)return l;
+ if(l&&l[0]!=='I'&&n>1){const b=B.u.map(u=>u[1]);let o=1,e=2;if(new Set(b).size===2){const lo=Math.min(...b),d=2*b.filter(x=>x===lo).length-n;if(d===0||d===1)return['V',b.map(x=>x===lo?(o+=2)-2:(e+=2)-2)]}return['V',b.map((_,i)=>i+1)]}
+ return['I',n===4?L4:n===6?L6:n===5?[1,2,4,5,3]:B.u.map((_,i)=>i+1)]};
+let num=[];
+function block(){num=layout()[1];const n=B.u.length;$('ord').innerHTML=n<2?'':B.u.map((_,i)=>i).sort((a,b)=>B.u[a][0]-B.u[b][0]).map(i=>`<b data-i="${i}" class="${B.cut.includes(i)?'cut':''}">${num[i]}</b>`).join('');$('eng').setAttribute('aria-label','Firing order '+$('ord').textContent.split('').join(' '));nowOn=-1}
+let nowOn=-1;
+function fireShow(on,c){let best=-1,bp=1e9;if(on&&!calm.matches)B.u.forEach((u,i)=>{const a=(phase-u[0]+2*c)%c;if(a<bp&&!B.cut.includes(i)){bp=a;best=i}});
+ if(best!==nowOn){nowOn=best;for(const b of $('ord').children)b.classList.toggle('on',+b.dataset.i===best)}}
+// Sound meter: what leaves the speaker, left over right, with a mark that holds the last peak.
+var ears;const VB=new Float32Array(2048),lvl=[-48,-48],top=[-48,-48],topT=[0,0];
+function meter(t,dt){const c=$('vuc'),q=Math.min(2,devicePixelRatio||1),w=c.clientWidth*q|0,h=c.clientHeight*q|0;if(!w)return;if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+ const g=c.getContext('2d'),N=32,col=meter.c&&t-meter.t<500?meter.c:(meter.t=t,meter.c=['--ink','--hot','--s2','--go'].map(k=>{const p=document.createElement('i');p.style.color=`var(${k})`;$('vu').append(p);const v=getComputedStyle(p).color;p.remove();return v}));g.clearRect(0,0,w,h);
+ for(let i=0;i<2;i++){let e=0;if(ears&&ctx.state==='running'){ears[i].getFloatTimeDomainData(VB);for(const x of VB)e+=x*x}const db=clamp(10*Math.log10(e/2048+1e-9),-48,0);lvl[i]=db>lvl[i]?lvl[i]+(db-lvl[i])*Math.min(1,dt*40):Math.max(db,lvl[i]-dt*40);if(lvl[i]>=top[i]){top[i]=lvl[i];topT[i]=t}else if(t-topT[i]>900)top[i]=Math.max(lvl[i],top[i]-dt*20);
+  const y=i*(h/2+q),H=h/2-q,s=w/N,on=(lvl[i]+48)/48*N,pk=Math.round((top[i]+48)/48*N)-1;for(let k=0;k<N;k++){const lit=k<on-.3||(k===pk&&pk>0);g.fillStyle=lit?k>=N*.9?col[1]:k>=N*.55?col[3]:col[0]:col[2];g.fillRect(k*s,y,s-2*q,H)}}
+ if((meter.n=(meter.n|0)+1)%8===0){const v=Math.round(Math.max(...lvl));$('vut').textContent=(v<0?'\u2212':'')+Math.abs(v)+' dB';$('vu').setAttribute('aria-valuenow',v)}}
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1,(t-last)/1000);last=t;const d=T||new Array(28).fill(0),rpm=d[0],on=started&&d[18]>0,test=t<sweep;
+ shown+=(rpm/scale-shown)*Math.min(1,dt*45);const f=clamp(test?Math.max(shown,Math.sin((1-(sweep-t)/1000)*Math.PI)):shown,0,1),hotNow=rpm>B.v[2]*HI&&!(d[13]&&!calm.matches&&(t/60|0)%2);
+ meter(t,dt);
+ $('rN').setAttribute('transform',`rotate(${((-A1+2*A1*f)*57.2958).toFixed(1)} 100 100)`);$('rF').setAttribute('stroke-dasharray',f*100+' 200');
+ const q=test?Math.sin((1-(sweep-t)/1000)*Math.PI):rpm/B.v[2],n=q<LO?clamp((q-.5)/(LO-.5),0,1)*6:q<HI?7+Math.floor((q-LO)/(HI-LO)*2):10,dark=!test&&q>=HI&&!calm.matches&&(t/70|0)%2;cells.forEach((e,i)=>{e.className=dark?'':i<n-.5?(i>8?'z':i>5?'g':'a'):i>5&&i<9?'s':''});
+ if(clutchOut){clutch=Math.max(0,clutch-dt/.3);if(!clutch)clutchOut=false;pedals()}$('rF').setAttribute('stroke',hotNow?'var(--hot)':'var(--ink)');
+ sshown+=(clamp(test?f:d[3]/vtop,0,1)-sshown)*Math.min(1,dt*20);$('sN').setAttribute('transform',`rotate(${((-A1+2*A1*sshown)*57.2958).toFixed(1)} 100 100)`);$('sF').setAttribute('stroke-dasharray',sshown*100+' 200');
+ // slow motion, so the eye can follow: about half a cycle a second at idle, under three flat out
+ const c=cycleOf(sp()),turnR=sp().kind===2?1080:c;phase=(phase+Math.min(1,rpm/300)*(30+Math.min(300,rpm/26))*6*dt*(sp().kind===2?1:c/720))%turnR;fireShow(on&&rpm>30,c);
+ if(tab==='fire'&&!calm.matches)$('strip')?.querySelectorAll('circle').forEach((e,i)=>{if(!B.u[i])return;const p=(phase-B.u[i][0]+2*c)%c;e.setAttribute('r',on&&rpm>30&&!B.cut.includes(i)&&p<c/7?17:13)});
+ if((frame.n=(frame.n|0)+1)%4)return;
+ const own=mode==='paddle'||mode==='manual',g=d[8],up=own&&on&&gasV>.1&&g>0&&g<sp().gears&&rpm>B.v[2]*LO,late=up&&rpm>B.v[2]*HI,down=own&&on&&g>1&&!up&&rpm<B.v[2]*.24&&gasV>.4;
+ $('rp').textContent=Math.round(rpm/10)*10;$('gn').textContent=sp().prop?'P':g||'N';$('gof').textContent=sp().prop?'':'of '+sp().gears;$('gr').classList.toggle('on',late);$('gr').classList.toggle('go',up&&!late);if(up&&!wasUp)buzz();wasUp=up;
+ $('spd').textContent=Math.round(d[3]);{const x=d[7]>.05?d[7].toFixed(1)+' bar':Math.round(d[4])+' kW';for(const e of document.querySelectorAll('.sb'))e.textContent=x}$('gr').setAttribute('aria-label','Gear '+(g||'neutral'));
+ $('power').classList.toggle('on',!!on);$('power').setAttribute('aria-label',on?'Stop engine':'Start engine');
+ if(mode==='manual'&&!dragging&&t>gearT&&lever!==d[8]){lever=d[8];gate()}
+ if(t>sayT||up||down){const slip=Math.abs(d[10])>.3&&d[3]>1;$('say').classList.toggle('al',!!(d[13]||slip||late||down));$('say').classList.toggle('go',up&&!late);
+  $('say').textContent=!started?'':late?'Shift up!':up?'Sweet spot: shift to '+(g+1):down?'Shift down to '+(g-1):mode==='manual'&&clutch>.5?(picked?'Let the clutch out':mix.stick?'Pick a gear':g?'Pull for up, push for down':'Pull for 1st'):!d[18]?(mode==='manual'&&mix.real&&d[8]?'Stalled: clutch in, restart':'Engine off'):d[12]?'Starting':d[14]?'Launch: let go of the brake':d[13]?'Limiter':slip?(d[10]>0?'Wheelspin':'Wheels locking'):mode==='manual'&&!g?(mix.stick?'Clutch in to pick a gear':'Clutch in, pull for 1st'):''}}
+
+// ---------- bench ----------
+const slot=k=>SL.find(s=>s[0]===k), toPos=(s,v)=>s[6]?Math.log(v/s[4])/Math.log(s[5]/s[4]):(v-s[4])/(s[5]-s[4]), toVal=(s,p)=>s[6]?s[4]*Math.pow(s[5]/s[4],p):s[4]+(s[5]-s[4])*p;
+const knob=(k,name,p,sp,out,ch)=>`<div class="kn${ch?' ch':''}" data-k="${k}" id="s-${k}" role="slider" tabindex="0" aria-label="${name}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p*100)}" aria-valuetext="${out}" style="--p:${p.toFixed(3)};--s:${sp.toFixed(3)}"><span>${name}</span><output>${out}</output></div>`;
+const row=s=>{const v=B.v[K[s[0]]],st=fresh(B.base).v[K[s[0]]];return knob(s[0],s[2],clamp(toPos(s,v),0,1),clamp(toPos(s,st),0,1),s[7](v),!near(v,st))};
+const seg=(id,opts,cur)=>`<div class="seg" role="group" data-seg="${id}">${opts.map((o,i)=>`<button data-i="${i}" aria-pressed="${i===cur}">${o}</button>`).join('')}</div>`;
+const rowsOf=(t,x='')=>`<div class="bars">${x}${SL.filter(s=>s[1]===t).map(row).join('')}</div>`;
+const FP=[['Even','Smooth and singing'],['Cross-plane','V8 burble'],['Odd-fire','Long, short, long, short'],['Twin pulse','Fires in pairs'],['Big bang','All at once, then a gap'],['Random','Roll again']];
+const cname=n=>sp().kind===2?(n===1?'rotor':'rotors'):(n===1?'cylinder':'cylinders');
+const opt=(l,h)=>`<div class="opt"><span>${l}</span>${h}</div>`;
+const view={
+ mods(){const s=named(0,fresh(B.base).v),c=named(0,B.v);return (sp().flap?'<p class="note">This engine is a loose flap, so most mods barely change it.</p>':'')+`<div class="mods">${MODS.map((m,i)=>{const o=m[2](s),on=Object.keys(o).every(k=>near(c[k],o[k]));return `<button data-mod="${i}" aria-pressed="${on}">${m[0]}</button>`}).join('')}<button class="o" data-dice>Surprise me</button><button class="o" data-reset>Reset all</button></div>`},
+ fire(){const n=B.u.length;return `<div class="fr"><button data-n="-1" aria-label="Fewer ${cname(2)}">−</button><b>${n} ${cname(n)}</b><button data-n="1" aria-label="More ${cname(2)}">+</button><small>Drag a dot to retime it, tap to cut it</small></div><svg id="strip" role="group" aria-label="Firing order"></svg><div class="mods">${FP.map((f,i)=>`<button data-fp="${i}">${f[0]}</button>`).join('')}</div>`},
+ engine:()=>rowsOf('engine'),
+ pipes:()=>'<svg id="pipes" role="img" aria-label="Shape of the exhaust"></svg>'+rowsOf('pipes'),
+ boost(){const t=B.v[16];return opt('Type',seg('blown',['None','Turbo','Blower'],t))+(t===1?opt('Lift-off',seg('bov',['Nothing','Blow-off','Flutter'],B.v[20])):'')+(t?rowsOf('boost'):'<p class="note">Add a turbo for whistle and whoosh, or a blower for whine.</p>')},
+ mix:()=>opt('Listen',seg('mic',['Outside','Engine','Cabin'],mix.mic))+rowsOf('mix',knob('vol','Volume',mix.vol,.8,pct(mix.vol),false))+opt('Loudness',seg('even',['Natural','Evened out'],mix.even))+opt('Auto rev',seg('blip',['Off','After changes'],mix.blip))+opt('Stalling',seg('real',['Off','On'],mix.real))+opt('Start',`<div class="seg"><button data-cold>Cold start</button></div>`)+'<p class="note">Drag a bar to change it, double-tap to put it back. Simulated live by <a href="https://github.com/Meenic/firing-order" target="_blank" rel="noopener">Firing Order</a> by Meenic, MIT licence.</p>'};
+function acts(){const c=changed();$('undo').disabled=!hist.length;$('ab').disabled=!c&&!stockNow;$('ab').setAttribute('aria-pressed',stockNow);const r=$('panel').querySelector('[data-reset]');if(r)r.disabled=!c}
+function panel(){$('tabs').innerHTML=TABS.map(t=>`<button role="tab" data-t="${t[0]}" aria-selected="${t[0]===tab}">${t[1]}</button>`).join('');$('panel').innerHTML=view[tab]();art();acts()}
+function art(){block();const s=$('strip');if(s){const w=s.clientWidth||340,c=cycleOf(sp()),X=d=>16+(w-32)*d/c,bk=[...new Set(B.u.map(u=>u[1]))].sort((a,b)=>a-b),two=bk.length===2;
+  s.innerHTML=[0,1,2,3,4].map(i=>`<path d="M${X(c*i/4)} 4V70" stroke="var(--s2)"/><text x="${X(c*i/4)}" y="82" text-anchor="${i?i===4?'end':'middle':'start'}">${c*i/4}°</text>`).join('')+B.u.map((u,i)=>{const y=two?(u[1]===bk[0]?20:54):B.u.length>8?(i%2?54:20):37;return `<circle cx="${X(u[0])}" cy="${y}" r="13" fill="${B.cut.includes(i)?'var(--dim)':two&&u[1]!==bk[0]?'var(--hot)':'var(--ink)'}"/><text class="n" x="${X(u[0])}" y="${y}">${num[i]??i+1}</text>`}).join('')}
+ const p=$('pipes');if(p){const w=p.clientWidth||340,q=sp().pipes,hl=B.u.reduce((a,u)=>a+u[2],0)/B.u.length*B.v[25],seg=q.map(z=>[z[0]*B.v[9],z[1]*B.v[10]]),mn=Math.min(...q.map(z=>z[1])),op=clamp((B.v[11]-1)/2,0,1);seg.forEach((z,i)=>{if(q[i][1]>mn*1.6)z[1]+=(mn*1.25*B.v[10]-z[1])*op});
+  const len=hl+seg.reduce((a,z)=>a+z[0],0),k=(w-8)/Math.max(len,sp().pipes.reduce((a,z)=>a+z[0],0)*1.3+hl),h=54/Math.max(.1,...seg.map(z=>z[1]));let x=4,o='';const n=Math.min(B.u.length,6);
+  for(let i=0;i<n;i++){const y=6+52*(n===1?.5:i/(n-1));o+=`<path d="M${x} ${y}C${x+hl*k*.6} ${y} ${x+hl*k*.6} 32 ${x+hl*k} 32" fill="none" stroke="var(--dim)" stroke-width="4"/>`}x+=hl*k;
+  for(const z of seg){const H=Math.max(6,z[1]*h);o+=`<rect x="${x}" y="${32-H/2}" width="${Math.max(2,z[0]*k-1.5)}" height="${H}" rx="3" fill="var(--ink)"/>`;x+=z[0]*k}p.setAttribute('viewBox',`0 2 ${w} 60`);p.setAttribute('preserveAspectRatio','none');p.innerHTML=o}}
+const isMode=b=>b.dataset.m===mode&&(!b.dataset.s||+b.dataset.s===mix.stick);
+function render(){$('ename').textContent=sp().name;$('emb').innerHTML=badges(sp().name);{const l=order();$('kind').textContent=`${l.indexOf(B.base)+1} of ${l.length}`}for(const m of $('modes').children){m.setAttribute('aria-pressed',isMode(m));m.disabled=!!sp().prop&&/auto|paddle|manual/.test(m.dataset.m)}document.body.dataset.mode=mode;lever=0;gate();dial();panel()}
+const ro=new ResizeObserver(()=>B&&art());ro.observe($('panel'));
+
+function applyMod(o){for(const k in o)B.v[K[k]]=o[k]}
+function pattern(i){const n=B.u.length,s=sp(),c=cycleOf(s),lens=fresh(B.base).u.map(u=>u[2]),L=j=>lens[j%lens.length],even=j=>j*c/n,tm=j=>{let b=0;while(j){b^=j&1;j>>=1}return b};
+ const two=n>1&&s.kind===0,f=[j=>[even(j),two?j%2:0],j=>[even(j),two?(n===8?[0,1,1,0,1,0,0,1][j]:tm(j)):0],j=>[even(j)+(j%2?c/n*.32:0),two?j%2:0],j=>[Math.floor(j/2)*c/Math.ceil(n/2)+(j%2?c/n*.12:0),two?j%2:0],j=>[j*c*.3/n,two?j%2:0],()=>[Math.floor(Math.random()*c/5)*5,two&&Math.random()>.5?1:0]][i];
+ B.u=B.u.map((_,j)=>{const[a,b]=f(j);return[Math.round(a*10)/10%c,b,L(j)]}).sort((a,b)=>a[0]-b[0]);
+ const bs=[...new Set(B.u.map(u=>u[1]))];if(bs.length===1)B.u.forEach(u=>u[1]=0);B.cut=[]}
+var buzz=()=>{try{navigator.vibrate?.(8)}catch{}};
+function lit(){const s=named(0,fresh(B.base).v),c=named(0,B.v);for(const b of $('panel').querySelectorAll('[data-mod]')){const o=MODS[b.dataset.mod][2](s);b.setAttribute('aria-pressed',Object.keys(o).every(k=>near(c[k],o[k])))}}
+$('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.mod!==undefined){snap();const s=named(0,fresh(B.base).v),o=MODS[d.mod][2](s),m0=MODS[d.mod][0],was=b.getAttribute('aria-pressed')==='true';if(was)for(const k in o)o[k]=s[k];applyMod(o);dial();lit();buzz();boot();touched();say(m0+(was?' off':': '+MODS[d.mod][1].toLowerCase()));blip()}
+ else if('dice'in d){snap();const i=Math.floor(Math.random()*S.length);B=fresh(i);const s=named(0,B.v);[...MODS].sort(()=>Math.random()-.5).slice(0,3).forEach(m=>applyMod(m[2](s)));if(S[i].prop&&/auto|paddle|manual/.test(mode))setMode('rev');stockNow=false;persist();render();started?rebuild('start'):boot()}
+ else if(d.n){const n=B.u.length+ +d.n,max=sp().kind===2?6:16;if(n<1||n>max)return;snap();B.v[0]=clamp(B.v[0]*n/B.u.length,.05,40);B.u=Array.from({length:n},(_,i)=>B.u[i]||[0,0,1]);pattern(0);dial();panel();buzz();touched();blip()}
+ else if(d.fp){snap();pattern(+d.fp);dial();panel();buzz();touched();say(FP[d.fp][0]+': '+FP[d.fp][1].toLowerCase());blip()}
+ else if('reset'in d){snap();B=fresh(B.base);stockNow=false;persist();render();buzz();apply();send({fire:fires()});blip()}
+ else if('cold'in d){if(started){if(mode==='demo')setMode('rev');send({cold:1})}else boot()}
+ else{const s=b.closest('[data-seg]')?.dataset.seg,i=+d.i;if(!s)return;
+  if(s==='blip'||s==='real'){mix[s]=i;persist();panel();if(s==='blip')blip();else{send({opts:ctl().opts});say(i?'Manual can stall now':'It will not stall')}return}
+  if(s==='mic'||s==='even'){mix[s]=i;send({mic:[mix.mic,mix.even]});persist();panel();return}
+  snap();B.v[K[s]]=i;if(s==='blown'&&i&&B.v[17]<.1)B.v[17]=i===1?1.2:.7;panel();touched();blip()}});
+// Bars: drag sideways. A double tap goes back to stock.
+function turnTo(w,p,done){p=clamp(p,0,1);const k=w.dataset.k;let out,ch=false;
+ if(k==='vol'){mix.vol=p;out=pct(p);if(vol)vol.gain.setTargetAtTime(volume(),ctx.currentTime,.02);persist()}
+ else{const s=slot(k),i=K[k],st=fresh(B.base).v[i],ps=toPos(s,st);let v=toVal(s,p);if(Math.abs(p-ps)<.015){v=st;p=clamp(ps,0,1)}if(near(v,B.v[i])&&!done)return;B.v[i]=v;out=s[7](v);ch=!near(v,st);if(i===2)dial();if(s[1]==='pipes')art();touched();say(s[2]+': '+out+(s[3]?'. '+s[3]:''))}
+ w.style.setProperty('--p',p.toFixed(3));w.classList.toggle('ch',ch);w.querySelector('output').textContent=out;w.setAttribute('aria-valuenow',Math.round(p*100));w.setAttribute('aria-valuetext',out)}
+const posOf=w=>w.dataset.k==='vol'?mix.vol:clamp(toPos(slot(w.dataset.k),B.v[K[w.dataset.k]]),0,1), homeOf=w=>+w.style.getPropertyValue('--s');
+let tapAt=0,tapOn=null;
+$('panel').addEventListener('pointerdown',e=>{const w=e.target.closest('.kn');if(!w||w.onpointermove)return;const x=e.clientX,p0=posOf(w);let moved=false;
+ const k=w.dataset.k;if(k!=='vol'){const s=slot(k);say(s[2]+(s[3]?': '+s[3].toLowerCase():''))}
+ w.onpointermove=m=>{const d=m.clientX-x;if(!moved&&Math.abs(d)<5)return;if(!moved){moved=true;w.setPointerCapture(m.pointerId);if(k!=='vol')snap()}turnTo(w,p0+(d-5*Math.sign(d))/w.clientWidth)};
+ w.onpointerup=w.onpointercancel=w.onpointerleave=ev=>{if(ev.type==='pointerleave'&&moved)return;w.onpointermove=w.onpointerup=w.onpointercancel=w.onpointerleave=null;if(ev.type!=='pointerup'&&!moved)return;if(moved){tapOn=null;blip();return}const n=performance.now();if(tapOn===w&&n-tapAt<400){snap();turnTo(w,homeOf(w),1);buzz();blip();tapOn=null}else{tapOn=w;tapAt=n}}});
+$('panel').addEventListener('keydown',e=>{const w=e.target.closest('.kn');if(!w)return;const d={ArrowUp:.02,ArrowRight:.02,ArrowDown:-.02,ArrowLeft:-.02,PageUp:.1,PageDown:-.1}[e.key];if(d===undefined&&e.key!=='Home')return;e.preventDefault();e.stopPropagation();if(w.dataset.k!=='vol'&&!e.repeat)snap();turnTo(w,d===undefined?homeOf(w):posOf(w)+d,1)});
+$('panel').addEventListener('pointerdown',e=>{const s=e.target.closest('#strip');if(!s)return;const r=s.getBoundingClientRect(),c=cycleOf(sp());let best=0,bd=1e9;
+ [...s.querySelectorAll('circle')].forEach((o,i)=>{const d=Math.hypot(+o.getAttribute('cx')-(e.clientX-r.left),+o.getAttribute('cy')-(e.clientY-r.top));if(d<bd){bd=d;best=i}});if(bd>40)return;s.setPointerCapture(e.pointerId);let mv=false;
+ s.onpointermove=m=>{if(!mv){if(Math.abs(m.clientX-e.clientX)<6)return;mv=true;snap()}const a=clamp(Math.round((m.clientX-r.left-16)/(r.width-32)*c/5)*5,0,c-5);if(a!==B.u[best][0]){B.u[best][0]=a;art();dial();touched()}};s.onpointerup=s.onpointercancel=()=>{s.onpointermove=s.onpointerup=s.onpointercancel=null;if(!mv){snap();const k=B.cut.indexOf(best);k<0?B.cut.push(best):B.cut.splice(k,1);art();persist();acts();buzz();send({fire:fires()});say((k<0?'Cut ':'Back on: ')+cname(1)+' '+(best+1))}else blip()}});
+$('tune').onclick=()=>{const on=document.body.classList.toggle('tune');$('tune').setAttribute('aria-expanded',on);if(on&&B)panel()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;panel();$('panel').scrollTop=0}};
+$('undo').onclick=()=>{if(!hist.length)return;const was=B.base;B=JSON.parse(hist.pop());stockNow=false;persist();render();was===B.base?(apply(),send({fire:fires()}),blip()):rebuild('start')};
+$('ab').onclick=()=>{stockNow=!stockNow;acts();apply();send({fire:fires()});say(stockNow?'This is stock':'This is yours');blip()};
+
+// ---------- controls ----------
+function setMode(m){const was=mode;mode=m;document.body.dataset.mode=m;for(const b of $('modes').children)b.setAttribute('aria-pressed',isMode(b));if(m!=='rev'&&holding)$('hold').click();latched=clutchOut=picked=false;clutch=0;send({ped:[gasV,brakeV,0]});side();if(was==='demo'||m==='rev'){lever=0;gate()}if(m==='rev')send({neutral:1});send({opts:ctl().opts});if(m==='rev')send({neutral:1})}
+$('modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;boot();if(b.dataset.s){mix.stick=+b.dataset.s;persist()}setMode(b.dataset.m);if(mode==='manual')gate();say({rev:'Neutral: just rev it',auto:'Automatic: hold the gas',paddle:'Tap + and − to shift',manual:mix.stick?'Clutch in to pick a gear':'Clutch in, pull for 1st',demo:'Sit back and listen'}[mode])};
+const pedals=()=>{$('gas').style.setProperty('--v',gasV);$('brake').style.setProperty('--v',brakeV);$('clutch').style.setProperty('--v',clutch);$('gas').classList.toggle('dn',gasV>.2);$('clutch').classList.toggle('dn',clutch>.3);side();if((gasV||brakeV)&&mode==='demo')setMode('rev');send({ped:[gasV,brakeV,clutch]})};
+function pad(el,set){const at=e=>{const r=el.getBoundingClientRect();return el.id==='gas'?clamp((r.bottom-e.clientY)/(r.height*.75),.08,1):clamp((el.id==='brake'?.75:1.15)-(e.clientY-y0)/110,0,1)};let id=null,y0=0;
+ el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;y0=e.clientY;el.setPointerCapture(id);clearTimeout(blipT);boot();if(el.id==='gas'&&started&&T&&!T[18]&&!busy&&!(mode==='manual'&&mix.real))send({power:1});set(at(e));pedals()});
+ el.addEventListener('pointermove',e=>{if(e.pointerId===id){set(at(e));pedals()}});
+ for(const n of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(n,e=>{if(e.pointerId!==id)return;id=null;if(!(el.id==='gas'&&holding))set(0);pedals()});
+ el.addEventListener('contextmenu',e=>e.preventDefault())}
+pad($('gas'),v=>gasV=v);pad($('brake'),v=>brakeV=v);
+// Clutch: hold it, or tap it once and it lets itself out after you pick a gear. While it is in, the gas side is the shifter.
+var latched=false,clutchOut=false,picked=false;
+function side(){document.body.classList.toggle('seq',!mix.stick);const on=mode==='manual'&&mix.stick===1&&clutch>.5&&!clutchOut&&!picked&&!gasV;if(document.body.classList.contains('pick')!==on){document.body.classList.toggle('pick',on);if(on)gate()}}
+const letOut=()=>{latched=false;clutchOut=true;side()};
+{const el=$('clutch');let id=null,y0=0,t0=0,was=false;
+ el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;y0=e.clientY;t0=performance.now();was=latched;el.setPointerCapture(id);boot();clutchOut=latched=false;clutch=1;if(!was)picked=false;sayT=0;buzz();pedals()});
+ el.addEventListener('pointermove',e=>{if(e.pointerId===id){clutch=clamp(1.2-(e.clientY-y0)/90,0,1);pedals()}});
+ for(const n of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(n,e=>{if(e.pointerId!==id)return;id=null;if(n==='pointerup'&&performance.now()-t0<250&&!was&&clutch===1){latched=true;return}letOut()});
+ el.addEventListener('contextmenu',e=>e.preventDefault())}
+$('hold').onclick=()=>{holding=!holding;$('hold').setAttribute('aria-pressed',holding);$('hold').innerHTML=holding?'Let<br>go':'Hold<br>gas';if(!holding){gasV=0;pedals()}else say('Gas stays where you leave it')};
+// The gear lever: tap a gear, or drag through neutral like the real thing.
+let lever=0,dragging=false,gearT=0;
+const gates=()=>{const n=sp().gears,w=$('gate').clientWidth||140,h=$('gate').clientHeight||140,c=Math.ceil(n/2),m=Math.min(34,w/c/2);return{n,c,w,h,x:i=>c===1?w/2:m+(w-2*m)*i/(c-1),y:[26,h/2,h-26]}};
+const slotXY=(g,q)=>q?[g.x((q-1)>>1),g.y[q%2?0:2]]:[g.x(Math.min(1,g.c-1)/(g.c>2?1:2)),g.y[1]];
+function gate(){$('knob').textContent=lever||'N';if(!B||mode!=='manual')return;const g=gates();let p=`M${g.x(0)} ${g.y[1]}H${g.x(g.c-1)}`,t='';for(let q=1;q<=g.n;q++){const[a,b]=slotXY(g,q);p+=`M${a} ${g.y[1]}V${b}`;t+=`<text x="${a}" y="${b}" style="paint-order:stroke;stroke:var(--s1);stroke-width:12px">${q}</text>`}
+ const[a,b]=slotXY(g,lever);if(!$('gate').firstChild||gate.n!==g.n||gate.w!==g.w||gate.h!==g.h){$('gate').innerHTML=`<svg><path d="${p}"/>${t}<circle r="${Math.min(24,g.w/g.c/2+2)}"/><text class="k"></text></svg>`;gate.n=g.n;gate.w=g.w;gate.h=g.h}
+ const k=$('gate').querySelector('circle'),l=$('gate').querySelector('.k');k.setAttribute('cx',a);k.setAttribute('cy',b);k.style.cx=a+'px';k.style.cy=b+'px';l.setAttribute('x',a);l.setAttribute('y',b);l.textContent=lever||'N'}
+function engage(q){if(q===lever)return;boot();clearTimeout(pickT);nope=false;sayT=0;lever=q;gearT=performance.now()+900;gate();buzz();$('gate').classList.remove('bad');send({ped:[gasV,brakeV,clutch],gear:[q,mix.stick?1:2]})}
+let pickT,nope=false;const donePick=(ms=170)=>{if(nope)return;clearTimeout(pickT);pickT=setTimeout(()=>{picked=true;side();if(latched)letOut()},ms)};
+function refused(r){nope=true;clearTimeout(pickT);lever=T?T[8]:0;gate();for(const i of['gate','stick']){$(i).classList.add('bad');setTimeout(()=>$(i).classList.remove('bad'),350)};say(r===3?mix.stick?'Press the clutch first':'Clutch in for 1st':'Too fast for that gear')}
+{const el=$('gate');let id=null,col=0;const at=(e,first)=>{const r=el.getBoundingClientRect(),g=gates(),x=e.clientX-r.left,y=e.clientY-r.top,lane=Math.abs(y-g.y[1])<g.h*.15;
+  let near=0,bd=1e9;for(let i=0;i<g.c;i++){const d=Math.abs(g.x(i)-x);if(d<bd){bd=d;near=i}}
+  const gap=g.c>1?g.x(1)-g.x(0):99;if(first||lane||Math.abs(x-g.x(col))>gap*.7)col=near;
+  const q=lane?0:col*2+(y<g.y[1]?1:2);if(q<=g.n)engage(q)};
+ el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;dragging=true;nope=false;el.setPointerCapture(id);at(e,true)});
+ el.addEventListener('pointermove',e=>{if(e.pointerId===id)at(e)});
+ for(const n of['pointerup','pointercancel'])el.addEventListener(n,e=>{if(e.pointerId===id){id=null;dragging=false;if(n==='pointerup')donePick()}});el.addEventListener('contextmenu',e=>e.preventDefault())}
+new ResizeObserver(gate).observe($('gate'));
+const shift=d=>{if(sp().prop)return;boot();if(mode==='manual'){if(!mix.stick&&d<0&&(performance.now()<gearT?lever:T?T[8]:0)===1&&T?.[3]>8){say('Already in 1st');return}engage(clamp((performance.now()<gearT?lever:T?T[8]:0)+d,0,sp().gears));return}if(mode!=='paddle')setMode('paddle');buzz();send({shift:d})};
+// Sequential stick, rally style: pull back for up, push forward for down. One gear per throw; a tap on either end works too.
+{const el=$('stick');let id=null,y0=0,armed=true,hit=false;const throwIt=d=>{hit=true;nope=false;shift(d)};
+ el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;y0=e.clientY;armed=true;hit=false;el.setPointerCapture(id);el.classList.add('drag')});
+ el.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;const m=el.clientHeight/2-31,y=clamp(e.clientY-y0,-m,m);el.style.setProperty('--y',y+'px');if(armed&&Math.abs(y)>24){armed=false;throwIt(Math.sign(y))}else if(Math.abs(y)<10)armed=true});
+ for(const n of['pointerup','pointercancel'])el.addEventListener(n,e=>{if(e.pointerId!==id)return;id=null;el.classList.remove('drag');
+  if(n==='pointerup'&&!hit){const r=el.getBoundingClientRect(),d=e.clientY<r.top+r.height/2?-1:1;throwIt(d);el.style.setProperty('--y',d*26+'px');setTimeout(()=>id===null&&el.style.setProperty('--y','0px'),110)}else el.style.setProperty('--y','0px');
+  if(hit)donePick(380)});
+ for(const[i,d]of[['sup',1],['sdn',-1]])$(i).addEventListener('click',e=>{if(!e.detail){throwIt(d);donePick(380)}});
+ el.addEventListener('contextmenu',e=>e.preventDefault())}
+for(const[i,d]of[['up',1],['down',-1]]){$(i).addEventListener('pointerdown',e=>{e.preventDefault();shift(d)});$(i).addEventListener('click',e=>{if(!e.detail)shift(d)})}
+$('power').onclick=()=>{if(!started){boot();return}ctx?.resume();send({power:1});buzz();if(T&&!T[18]&&!calm.matches)sweep=performance.now()+1000};
+const step=d=>{const o=order(),i=o.indexOf(B.base);choose(o[(i+d+o.length)%o.length])};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+const keys=new Set();
+addEventListener('keydown',e=>{if(!B||$('dlg').open||e.ctrlKey||e.metaKey||e.altKey||/text|search/.test(e.target.type))return;const k=e.key.toLowerCase();const onBtn=e.target.closest?.('button,input,.kn');
+ if(k===' '&&onBtn||false)return;
+ if(e.repeat){if('ws v'.includes(k)||k.startsWith('arrow'))e.preventDefault();return}keys.add(k);
+ if(k==='w'||k==='arrowup'||k===' '){boot();gasV=1;pedals()}else if(k==='s'||k==='arrowdown'){brakeV=.85;pedals()}else if(k==='v'){clutchOut=false;clutch=1;picked=false;pedals()}
+ else if(k==='x')shift(1);else if(k==='z')shift(-1);else if(k==='g'){if(!sp().prop){boot();setMode(mode==='auto'?'paddle':'auto')}}else if(k==='a'){boot();setMode(mode==='demo'?'rev':'demo')}
+ else if(mode==='manual'&&/^[0-9n]$/.test(k))engage(k==='n'?0:Math.min(+k,sp().gears));else if(k==='e')$('power').click();else if(k==='arrowleft')step(-1);else if(k==='arrowright')step(1);else if(k==='c'){mix.mic=(mix.mic+1)%3;send({mic:[mix.mic,mix.even]});say('Listening from '+['outside','the engine bay','the cabin'][mix.mic]);if(tab==='mix')panel()}else return;e.preventDefault()});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(!keys.delete(k))return;if(k==='w'||k==='arrowup'||k===' '){if(!holding)gasV=0;pedals()}if(k==='s'||k==='arrowdown'){brakeV=0;pedals()}if(k==='v')letOut()});
+const letGo=()=>{if(!B)return;keys.clear();brakeV=clutch=0;latched=clutchOut=false;if(!holding)gasV=0;pedals()};addEventListener('blur',letGo);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){letGo();ctx?.suspend()}else ctx?.resume()});
+for(const n of['pointerdown','pointerup'])addEventListener(n,()=>{if(ctx&&ctx.state!=='running')ctx.resume()},true);
+// Many thumbs at once: no zoom, selection or long-press menu on the controls, and a second finger's tap still counts as a click.
+$('dock').addEventListener('touchstart',e=>{if(!e.target.closest('#hold')&&e.cancelable)e.preventDefault()},{passive:false});
+for(const n of['gesturestart','dblclick'])document.addEventListener(n,e=>e.preventDefault());
+{const down=new Map();let made=null,madeAt=0;
+ addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.isPrimary){const b=e.target.closest('button');if(b&&!b.closest('.pad,#paddles,#stick,#gate'))down.set(e.pointerId,[b,e.clientX,e.clientY])}},true);
+ addEventListener('pointerup',e=>{const d=down.get(e.pointerId);down.delete(e.pointerId);if(d&&!d[0].disabled&&d[0].isConnected&&Math.hypot(e.clientX-d[1],e.clientY-d[2])<12){made=null;d[0].click();made=d[0];madeAt=performance.now()}},true);
+ addEventListener('pointercancel',e=>down.delete(e.pointerId),true);
+ addEventListener('click',e=>{if(e.isTrusted&&made&&performance.now()-madeAt<400&&e.target.closest('button')===made){e.stopPropagation();e.preventDefault()}},true)}
+
+// ---------- sheets ----------
+const open=(t,h)=>{$('dt').textContent=t;$('di').innerHTML=h;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0};
+$('dx').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
+const groups=()=>{const seen=new Set(),g=GROUPS.map(([t,l])=>[t,l.map(n=>S.findIndex(s=>s.name===n)).filter(i=>i>=0&&!seen.has(i)&&seen.add(i))]),rest=S.map((_,i)=>i).filter(i=>!seen.has(i));if(rest.length)g.push(['More',rest]);return g};
+const order=()=>groups().flatMap(g=>g[1]);
+const li=(at,b,s,cur,x='',of=b)=>`<div class="li"><button ${at} aria-current="${cur}"><div><b>${esc(b)}</b><span>${esc(s)}</span></div>${badges(of)}</button>${x}</div>`;
+$('pick').onclick=()=>{if(!S.length)return;const gs=groups(),short=['GT-R','Toyota','V','Straight and flat','Bikes','Rotary and odd','Heavy','More'];open('Pick an engine',`<div id="cats" role="group" aria-label="Jump to">${saved.length?'<button data-cat="my">Mine</button>':''}${gs.map((g,i)=>`<button data-cat="${i}">${short[i]}</button>`).join('')}</div>`+(saved.length?'<h2 id="c-my">My builds</h2>'+saved.map((b,i)=>li(`data-my="${i}"`,b.name,'Built on '+(S[b.b.base]?.name||''),false,`<button class="x" data-del="${i}" aria-label="Delete ${esc(b.name)}"><svg class="i"><path d="M7 7l10 10M17 7L7 17"/></svg></button>`,S[b.b.base]?.name)).join(''):'')+gs.map(([t,l],i)=>`<h2 id="c-${i}">${t}</h2>`+l.map(i=>li(`data-e="${i}"`,S[i].name,S[i].blurb,i===B.base)).join('')).join(''));$('di').querySelector('[aria-current=true]')?.scrollIntoView({block:'center'});catNow()};
+function catNow(){const c=$('cats');if(!c)return;const top=$('dlg').getBoundingClientRect().top+150,h=[...$('di').querySelectorAll('h2[id]')],end=$('dlg').scrollTop+$('dlg').clientHeight>$('dlg').scrollHeight-4,at=end?h.at(-1):h.filter(e=>e.getBoundingClientRect().top<=top).at(-1)||h[0];for(const b of c.children){const on='c-'+b.dataset.cat===at.id;if((b.getAttribute('aria-pressed')==='true')!==on){b.setAttribute('aria-pressed',on);if(on)c.scrollLeft=b.offsetLeft-60}}}
+$('dlg').addEventListener('scroll',catNow);
+const clean=o=>{const i=S.findIndex(s=>s.name===o?.e);if(i<0||!Array.isArray(o.v)||o.v.length!==27||!Array.isArray(o.u)||!o.u.length||o.u.length>16)return null;const f=fresh(i),c=cycleOf(S[i]);
+ f.v=f.v.map((d,k)=>{const x=+o.v[k],s=SL.find(s=>K[s[0]]===k);return !isFinite(x)?d:near(x,d)?d:s?clamp(x,s[4],s[5]):clamp(Math.round(x),0,2)});
+ const u=o.u.slice(0,S[i].kind===2?6:16).map(a=>[clamp(+a[0]||0,0,c-.1),clamp(Math.round(+a[1]||0),0,15),clamp(+a[2]||.5,.03,3)]);f.u=JSON.stringify(u)===JSON.stringify(f.u)?f.u:u;f.cut=(Array.isArray(o.c)?o.c:[]).map(Number).filter(n=>n>=0&&n<u.length);return f};
+const pack=b=>({e:S[b.base].name,v:b.v.map(x=>+x.toPrecision(6)),u:b.u,c:b.cut});
+const code=b=>'FO1.'+btoa(JSON.stringify(pack(b)));
+$('save').onclick=()=>open('Save and share',`<label for="nm"><b>Name</b></label><div class="f"><input type="text" id="nm" maxlength="40" value="My ${esc(sp().name)}"><button class="big" data-save>Save</button></div><p class="note">Saved in this browser. You'll find it at the top of the engine list.</p><h2>Send it to someone</h2><div class="f"><button class="big" data-copy>Copy sound code</button></div><label for="cd"><b>Got a code?</b></label><div class="f"><input type="text" id="cd" placeholder="FO1…" autocomplete="off"><button class="big" data-load>Load</button></div><p id="msg" class="note" role="status"></p><claude-share></claude-share>`);
+$('di').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,msg=t=>$('msg').textContent=t;
+ if(d.cat!==undefined)$('c-'+d.cat).scrollIntoView({block:'start',behavior:calm.matches?'auto':'smooth'});
+ else if(d.e!==undefined){$('dlg').close();choose(+d.e)}
+ else if(d.my!==undefined){$('dlg').close();choose(0,JSON.parse(JSON.stringify(saved[d.my].b)))}
+ else if(d.del!==undefined){saved.splice(d.del,1);keep();$('pick').click()}
+ else if('save'in d){saved.unshift({name:$('nm').value.trim()||'My '+sp().name,b:JSON.parse(JSON.stringify(B))});keep();$('dlg').close();say('Saved')}
+ else if('copy'in d){try{await navigator.clipboard.writeText(code(B));msg('Copied. Paste it in a message.')}catch{$('cd').value=code(B);$('cd').select();msg('Copy the code from the box.')}}
+ else if('load'in d){let o=null;try{o=clean(JSON.parse(atob($('cd').value.trim().replace(/^FO1\./,''))))}catch{}if(o){$('dlg').close();choose(0,o)}else msg("That code doesn't work. Check that all of it was copied.")}
+ else if('wav'in d){try{await dl.save({filename:'engine-sound.zip',data:await zipped(wav,'engine.wav')})}catch{msg('Not saved')}}};
+const keep=()=>store.set('fo.saved',saved.map(s=>({name:s.name,b:pack(s.b)})));
+
+// ---------- recorder ----------
+let recOn=false,wav=null,dl=null,recT;
+$('rec').onclick=async()=>{if(!started){boot();say('Starting. Tap again to record');return}if(!sink)return;recOn=!recOn;$('rec').setAttribute('aria-pressed',recOn);$('rec').setAttribute('aria-label',recOn?'Stop recording':'Record');sink.record(recOn);clearTimeout(recT);if(recOn){say('Recording, up to 2 minutes');recT=setTimeout(()=>$('rec').click(),120000)}};
+function recorded(r){if(!r.length)return;const n=r.length*r[0].length,b=new DataView(new ArrayBuffer(44+n*2)),w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,2,true);b.setUint32(24,48000,true);b.setUint32(28,192000,true);b.setUint16(32,4,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
+ let o=44;for(const c of r)for(const x of c){b.setInt16(o,clamp(x,-1,1)*32767,true);o+=2}
+ wav=new Blob([b],{type:'audio/wav'});const wavUrl=URL.createObjectURL(wav);open('Your recording',`<audio controls src="${wavUrl}"></audio>${dl?'<button class="big" data-wav>Save WAV (zipped)</button>':window.claude?'':`<a class="big dl" href="${wavUrl}" download="engine.wav">Save WAV</a>`}<p id="msg" class="note" role="status"></p>`)}
+// The page host saves .zip but not .wav, so the WAV goes into an uncompressed zip.
+async function zipped(file,name){const d=new Uint8Array(await file.arrayBuffer()),nm=new TextEncoder().encode(name),tb=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?i>>>1^0xEDB88320:i>>>1;return i});let c=-1;for(const x of d)c=tb[(c^x)&255]^c>>>8;c=(c^-1)>>>0;
+ const hd=(sig,cen)=>{const L=cen?46:30,b=new DataView(new ArrayBuffer(L)),o=cen?2:0;b.setUint32(0,sig,true);if(cen)b.setUint16(4,20,true);b.setUint16(4+o,20,true);b.setUint16(12+o,33,true);b.setUint32(14+o,c,true);b.setUint32(18+o,d.length,true);b.setUint32(22+o,d.length,true);b.setUint16(26+o,nm.length,true);return b};
+ const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,1,true);end.setUint16(10,1,true);end.setUint32(12,46+nm.length,true);end.setUint32(16,30+nm.length+d.length,true);
+ return new Blob([hd(0x04034b50),nm,d,hd(0x02014b50,1),nm,end])}
+window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
+
+// ---------- go ----------
+ends=makeWorkers();
+Promise.all(W.map(w=>reply(w,'specs'))).then(([m])=>{S=m.l;
+ saved=(store.get('fo.saved')||[]).map(s=>({name:String(s.name),b:clean(s.b)})).filter(s=>s.b);
+ const l=store.get('fo.last');let b=null;try{b=l?.b&&S[l.b.base]?clean({...pack(l.b)}):null}catch{}
+ if(l?.mix)for(const k in mix)if(isFinite(l.mix[k]))mix[k]=clamp(+l.mix[k],0,k==='mic'?2:1);
+ B=b||fresh(0);$('power').disabled=false;render();say('Press start, then the gas',1e9);requestAnimationFrame(frame)});
+window.__fo=()=>({wav,zipped,T,act,busy,ready,mode,kind:sink?.kind,ctx:ctx?.state,B});
+}
+</script></body></html>
