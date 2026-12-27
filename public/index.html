@@ -135,13 +135,25 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 /* the engine, cylinder by cylinder */
 #eng{margin-top:8px}
 #ord{display:flex;justify-content:center;gap:4px;font-size:16px;font-weight:600;color:var(--dim);font-variant-numeric:tabular-nums}#ord b{flex:1 1 0;max-width:46px;height:30px;line-height:30px;text-align:center;border-radius:9px;background:var(--s1);font-weight:600}@media(max-width:899px){#ord:has(b:nth-child(13)){font-size:13px;gap:2px}}#ord .on{background:var(--ink);color:var(--bg)}#ord .cut{opacity:.35}
-#top,#bar,#eng,#vu,#tools,#keys{flex:none}
+/* every other number the simulation gives: live on top, records below */
+#dat{display:grid;width:100%;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:6px;font-variant-numeric:tabular-nums}
+#dat span{display:block;height:36px;padding-top:2px;border-radius:9px;background:var(--s1);text-align:center;line-height:16px;white-space:nowrap;overflow:hidden}
+#dat b{display:block;font-size:16px;font-weight:600}#dat em{font-style:normal;font-size:13px;letter-spacing:-.02em;color:var(--dim)}
+#dat .al{background:var(--hot);color:var(--onhot)}#dat .go{background:var(--go);color:var(--ongo)}#dat :is(.al,.go) em{color:inherit}
+#top,#bar,#eng,#dat,#vu,#tools,#keys{flex:none}
 @media(max-width:899px){
  .tune #tune{padding:0;justify-content:center;margin-left:4px}.tune #tune b{display:none}
  body:not(.tune){grid-template:minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"stage" "dock"}
  body:not(.tune) #stage{display:flex;flex-direction:column}
  body:not(.tune) #cluster{margin:auto 0;grid-template-columns:min(62%,33vh) minmax(0,1fr)}
- body:not(.tune) #dock{height:clamp(130px,26vh,250px)}
+ body:not(.tune) #dock{height:clamp(112px,36vh - 120px,250px)}
+ body.tune #dat{display:none}
+ /* the meter and the Tune button share a line; messages sit under the car's name */
+ body:not(.tune) #stage{position:relative}
+ body:not(.tune) #vu{height:44px;margin:0 104px 0 0}
+ body:not(.tune) #tools{height:44px;margin-top:-44px;justify-content:flex-end;pointer-events:none}body:not(.tune) #tools button{pointer-events:auto}
+ body:not(.tune) #say{position:absolute;top:28px;left:76px;right:76px;height:24px;max-height:none;padding:0;line-height:23px;text-align:center;white-space:nowrap;text-overflow:ellipsis;background:var(--s1)}
+ body:not(.tune) #say:empty{display:none}
  body:not(.tune) #gr{flex-direction:row;gap:9px}
  .tune #cluster{grid-template:auto/minmax(0,1.350fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"big gear small";align-items:center}
  .tune #gr{align-self:stretch}.tune #gn{font-size:min(11vh,20vw)}.tune #eng{display:none}
@@ -164,19 +176,24 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
  #gr{align-self:stretch}#gn{font-size:min(14vw,26vh,220px)}#gof{font-size:18px}
  body.blown #cluster{gap:20px;grid-template:auto/min(35%,calc(116vh - 595px)) minmax(0,260px) min(22%,calc(74vh - 380px)) min(22%,calc(74vh - 380px));grid-template-areas:"big gear small boost"}
  body.blown.tune #cluster{gap:12px}.blown.tune #gn{font-size:min(9vw,20vh)}
+ body:not(.tune) #dat{grid-template-columns:repeat(12,minmax(0,1fr))}#dat{margin-top:10px}
  #ord{font-size:19px;gap:6px}#ord b{max-width:64px;height:38px;line-height:38px}
 }
+/* short phones: gear changes need the room more than the firing order does */
+@media(max-width:559px) and (max-height:739px){body:not(.tune):is([data-mode=manual],[data-mode=paddle]) #eng{display:none}body:not(.tune):is([data-mode=manual],[data-mode=paddle]) #dock{height:clamp(150px,36vh - 82px,200px)}}
 /* phone on its side: dash left, pedals right */
 @media(max-height:560px) and (min-width:560px){
  body,body:not(.tune){grid-template:minmax(0,1fr)/minmax(0,1.350fr) minmax(0,1fr);grid-template-areas:"stage dock";justify-content:stretch}
  body.tune{grid-template:minmax(0,1fr) 116px/minmax(0,1.350fr) minmax(0,1fr);grid-template-areas:"stage bench" "stage dock"}
  #stage{display:flex;flex-direction:column;padding:2px 6px 6px 12px}#eng{display:none}
  #top{margin:4px 0 6px}#top button{height:44px}#pick b{font-size:16px}#bar{margin:0 2px 4px}
- body #cluster,body:not(.tune) #cluster,.tune #cluster{margin:auto 0;gap:12px;align-items:center;grid-template:auto/min(40%,46vh) minmax(0,1fr) min(28%,33vh);grid-template-areas:"big gear small"}
+ body #cluster,body:not(.tune) #cluster,.tune #cluster{margin:auto 0;gap:12px;align-items:center;grid-template:auto/min(38%,39vh) minmax(0,1fr) min(27%,31vh);grid-template-areas:"big gear small"}
  body.blown #cluster,body.blown:not(.tune) #cluster,body.blown.tune #cluster{gap:8px;grid-template:auto/min(33%,42vh) minmax(0,1fr) min(24%,31vh) min(24%,31vh);grid-template-areas:"big gear small boost"}
  body.blown #cluster :is(#dial,#sdial,#bdial){width:100%!important}
  #gr{align-self:stretch}#gn,.tune #gn{font-size:26vh}body.blown #cluster #gn{font-size:19vh}
- body.blown #cluster :is(.nm,.sb,.x){display:none}body.blown #cluster .va{font-size:48px}body.blown #cluster #spdbox .un,body.blown #cluster #dialbox .un,body.blown #cluster #bstbox .un{font-size:27px;transform:translateY(12px)}body:not(.tune) #gr{flex-direction:column;gap:4px}#dock{height:auto}
+ body #cluster :is(.nm,.sb,.x){display:none}body #cluster .va{font-size:48px}body #cluster #spdbox .un,body #cluster #dialbox .un,body #cluster #bstbox .un{font-size:27px;transform:translateY(12px)}body:not(.tune) #gr{flex-direction:column;gap:4px}#dock{height:auto}
+ body.tune #dat{display:grid}#dat span{height:34px}#stage{position:relative}body.tune #vu{height:44px;margin:0 190px 0 0}body.tune #tools{margin-top:-44px;justify-content:flex-end;pointer-events:none}body.tune #tools button{pointer-events:auto}
+ body #say,body:not(.tune) #say{position:absolute;top:25px;left:76px;right:76px;height:23px;max-height:none;padding:0;line-height:22px;text-align:center;white-space:nowrap;background:var(--s1)}body #say:empty{display:none}
  body #dock,body:not(.tune) #dock{height:auto;padding:10px 12px 10px 4px}#bench{margin:0;padding:4px 0;background:none}
 }
 @media(max-height:560px) and (max-width:559px){#eng{display:none}}
@@ -195,6 +212,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <div id="bstbox"><svg id="bdial" viewBox="0 0 200 172" role="img" aria-label="Boost gauge"></svg></div>
  </div>
  <div id="eng" role="img" aria-label="Firing order"><div id="ord"></div></div>
+ <button id="dat" aria-label="Live numbers. Tap to clear the peaks"></button>
  <div id="vu" role="meter" aria-label="Sound level" aria-valuemin="-48" aria-valuemax="0"><svg class="i"><path d="M3 8v5h3.500L11 17V4L6.500 8zM14 8a4 4 0 010 5"/></svg><canvas id="vuc"></canvas><b id="vut">&minus;48 dB</b></div><div id="tools"><p id="say" role="status"></p>
   <button id="ab" aria-pressed="false" disabled>Stock</button>
   <button id="undo" aria-label="Undo" disabled><svg class="i"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 010 11h-3"/></svg></button>
@@ -286,7 +304,7 @@ const badges=n=>{const u=usedBy(n),show=u.length>3?u.slice(0,2):u;return u.lengt
 function workerMain(){
  let x,port,active=false,need=0,first=true,n=0;
  const N=512, str=p=>{const u=new Uint8Array(x.memory.buffer);let e=p;while(u[e])e++;return new TextDecoder().decode(u.slice(p,e))};
- const pcm=()=>new Float32Array(x.memory.buffer,x.fo_pcm(),N*2).slice(), tel=()=>Array.from(new Float64Array(x.memory.buffer,x.fo_tel(),28)), carry=(d,w)=>{new Float64Array(x.memory.buffer,x.fo_tel(),28).set(d);x.fo_carry(w)};
+ const pcm=()=>new Float32Array(x.memory.buffer,x.fo_pcm(),N*2).slice(), tel=()=>Array.from(new Float64Array(x.memory.buffer,x.fo_tel(),33)), carry=(d,w)=>{new Float64Array(x.memory.buffer,x.fo_tel(),33).set(d);x.fo_carry(w)};
  const ctl=c=>{if(c.opts)x.fo_opts(...c.opts);if(c.ped)x.fo_pedals(...c.ped);if(c.mic)x.fo_mic(...c.mic);
   if(c.fire)for(const f of c.fire)x.fo_fire(...f);if(c.gains)x.fo_gains(...c.gains);if(c.shift&&x.fo_shift(c.shift)===2)postMessage({t:'fast'});
   if(c.neutral)x.fo_neutral();if(c.gear){const r=x.fo_gear(...c.gear);if(r>1)postMessage({t:'gear',r})}if(c.power)x.fo_power();if(c.cold)x.fo_cold()};
@@ -431,8 +449,25 @@ function meter(t,dt){const c=$('vuc'),q=Math.min(2,devicePixelRatio||1),w=c.clie
  for(let i=0;i<2;i++){let e=0;if(ears&&ctx.state==='running'){ears[i].getFloatTimeDomainData(VB);for(const x of VB)e+=x*x}const db=clamp(10*Math.log10(e/2048+1e-9),-48,0);lvl[i]=db>lvl[i]?lvl[i]+(db-lvl[i])*Math.min(1,dt*40):Math.max(db,lvl[i]-dt*40);if(lvl[i]>=top[i]){top[i]=lvl[i];topT[i]=t}else if(t-topT[i]>900)top[i]=Math.max(lvl[i],top[i]-dt*20);
   const y=i*(h/2+q),H=h/2-q,s=w/N,on=(lvl[i]+48)/48*N,pk=Math.round((top[i]+48)/48*N)-1;for(let k=0;k<N;k++){const lit=k<on-.3||(k===pk&&pk>0);g.fillStyle=lit?k>=N*.9?col[1]:k>=N*.55?col[3]:col[0]:col[2];g.fillRect(k*s,y,s-2*q,H)}}
  if((meter.n=(meter.n|0)+1)%8===0){const v=Math.round(Math.max(...lvl));$('vut').textContent=(v<0?'\u2212':'')+Math.abs(v)+' dB';$('vu').setAttribute('aria-valuenow',v)}}
+// ---------- the numbers ----------
+const DAT=['Nm','G-force','Slip %','Air %','Warm %','Shift s','0\u2013100','Best','Top','Max kW','Max Nm','Max bar'];
+$('dat').innerHTML=DAT.map(l=>`<span><b>\u2013</b><em>${l}</em></span>`).join('');
+const cell=[...$('dat').children].map(e=>({e,b:e.firstChild,l:e.lastChild,v:'',n:'',c:''})),best=store.get('fo.best')||{};
+let peak=null,peakOf='',peakT=0,ran=0,ranT=0,lit13=0;
+const put=(i,v,n=DAT[i],c='')=>{const q=cell[i];if(q.v!==v)q.b.textContent=q.v=v;if(q.n!==n)q.l.textContent=q.n=n;if(q.c!==c)q.e.className=q.c=c};
+const sgn=(v,n)=>{const a=Math.abs(v).toFixed(n);return(v<0&&+a?'\u2212':'')+a};
+$('dat').onclick=()=>{peak=null;ran=0;buzz();say('Peaks cleared')};
+function numbers(t,d,on){const name=sp().name,blown=B.v[16]>0;if(name!==peakOf){peakOf=name;peakT=t;peak=null;ran=0}if(t-peakT<1200)peak=null;
+ if(!peak)peak={k:0,w:0,n:0,b:0,g:0,d:d[31]};
+ if(on){peak.k=Math.max(peak.k,d[3]);peak.w=Math.max(peak.w,d[4]);peak.n=Math.max(peak.n,d[5]);peak.b=Math.max(peak.b,(d[6]-1)*1.013);peak.g=Math.max(peak.g,d[29])}
+ if(d[31]>0&&d[31]!==peak.d){peak.d=ran=d[31];ranT=t;if(!best[name]||ran<best[name]){best[name]=ran;store.set('fo.best',best)}say('0 to 100 in '+ran.toFixed(2)+' s')}
+ const slip=on&&Math.abs(d[17]-d[16])>.5?clamp(d[10]*100,-100,100):0;if(d[13])lit13=t;
+ put(0,on?sgn(Math.round(d[5]),0):'0',d[14]?'Launch':t-lit13<250&&on?'Limiter':DAT[0],d[14]?'go':t-lit13<250&&on?'al':'');put(1,sgn(on||d[3]>1?d[29]:0,1));
+ put(2,sgn(slip,0),d[15]?'TC on':DAT[2],Math.abs(slip)>30&&d[3]>1?'al':'');put(3,on?String(Math.round(d[27]*100)):'0');put(4,on?String(Math.round(clamp(d[28],0,1)*100)):'\u2013');put(5,d[32]>0?d[32].toFixed(2):'\u2013');
+ put(6,d[30]>=0&&on?d[30].toFixed(1):ran?ran.toFixed(2):'\u2013',DAT[6],d[30]<0&&ran&&t-ranT<4000?'go':'');put(7,best[name]?best[name].toFixed(2):'\u2013');
+ put(8,String(Math.round(peak.k)));put(9,String(Math.round(peak.w)));put(10,String(Math.round(peak.n)));blown?put(11,peak.b.toFixed(1)):put(11,peak.g.toFixed(1),'Max G')}
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
-function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1,(t-last)/1000);last=t;const d=T||new Array(28).fill(0),rpm=d[0],on=started&&d[18]>0,test=t<sweep;
+function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1,(t-last)/1000);last=t;const d=T||new Array(33).fill(0),rpm=d[0],on=started&&d[18]>0,test=t<sweep;
  shown+=(rpm/scale-shown)*Math.min(1,dt*45);const f=clamp(test?Math.max(shown,Math.sin((1-(sweep-t)/1000)*Math.PI)):shown,0,1),hotNow=rpm>B.v[2]*HI&&!(d[13]&&!calm.matches&&(t/60|0)%2);
  meter(t,dt);
  $('rN').setAttribute('transform',`rotate(${((-A1+2*A1*f)*57.2958).toFixed(1)} 100 100)`);$('rF').setAttribute('stroke-dasharray',f*100+' 200');
@@ -447,7 +482,7 @@ function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1
  if((frame.n=(frame.n|0)+1)%4)return;
  const own=mode==='paddle'||mode==='manual',g=d[8],up=own&&on&&gasV>.1&&g>0&&g<sp().gears&&rpm>B.v[2]*LO,late=up&&rpm>B.v[2]*HI,down=own&&on&&g>1&&!up&&rpm<B.v[2]*.24&&gasV>.4;
  $('rp').textContent=Math.round(rpm/10)*10;$('gn').textContent=sp().prop?'P':g||'N';$('gof').textContent=sp().prop?'':'of '+sp().gears;$('gr').classList.toggle('on',late);$('gr').classList.toggle('go',up&&!late);if(up&&!wasUp)buzz();wasUp=up;
- $('spd').textContent=Math.round(d[3]);{const x=Math.round(d[4])+' kW';for(const e of document.querySelectorAll('.sb'))e.textContent=x}$('gr').setAttribute('aria-label','Gear '+(g||'neutral'));
+ numbers(t,d,on);$('spd').textContent=Math.round(d[3]);{const x=Math.round(d[4])+' kW';for(const e of document.querySelectorAll('.sb'))e.textContent=x}$('gr').setAttribute('aria-label','Gear '+(g||'neutral'));
  $('power').classList.toggle('on',!!on);$('power').setAttribute('aria-label',on?'Stop engine':'Start engine');
  if(mode==='manual'&&!dragging&&t>gearT&&lever!==d[8]){lever=d[8];gate()}
  if(t>sayT||up||down){const slip=Math.abs(d[10])>.3&&d[3]>1;$('say').classList.toggle('al',!!(d[13]||slip||late||down));$('say').classList.toggle('go',up&&!late);

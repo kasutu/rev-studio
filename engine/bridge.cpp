@@ -42,7 +42,10 @@ static AutoDriver driver;
 static bool demo = false;
 static int baseNow = -1;
 static float pcm[4096 * 2];
-static double tel[28];
+static double tel[33];
+double gSmooth = 0, runT = -1, runDone = 0, shiftNow = 0, shiftDone = 0;
+bool standing = false;
+static void clearWatch() { gSmooth = runDone = shiftNow = shiftDone = 0; runT = -1; standing = false; }
 static std::string text;
 
 static double read(const EngineSpec& s, int p) {
@@ -186,7 +189,7 @@ API(fo_build) void fo_build() {
 API(fo_gain) double fo_gain(int i) { return i == 0 ? eng->gEx : i == 1 ? eng->gIn : i == 2 ? eng->gMech : eng->dragK; }
 API(fo_gains) void fo_gains(double ex, double in, double mech, double drag) { gains[0] = ex; gains[1] = in; gains[2] = mech; gains[3] = drag; gainsNew = true; }
 
-API(fo_start) void fo_start(int cold) { if (cold) eng->setCold(1); else eng->setCold(0); eng->start(); }
+API(fo_start) void fo_start(int cold) { clearWatch(); if (cold) eng->setCold(1); else eng->setCold(0); eng->start(); }
 API(fo_power) void fo_power() { eng->toggleIgnition(); }
 API(fo_cold)  void fo_cold() { eng->coldStart(); }
 // The gas pedal opens the air valve and nothing else: the revs follow from what the engine makes of that air, against its
@@ -276,6 +279,7 @@ API(fo_mic)     void fo_mic(int m, double level) { studio->mic = m; studio->leve
 // Hand-over between two instances: the running state goes out through tel[], and is written back there before this call.
 // warm: frames to run unheard at a steady speed, so pipes and microphone filters are settled.
 API(fo_carry) void fo_carry(int warm) {
+    clearWatch();
     Engine& e = *eng; const double* t = tel;
     const double rpm = std::min(t[0], e.spec.redline), pedal = t[19];
     e.ignition = t[18] > 0; e.catchT = e.cold = 0; e.startT = -1; e.starter = 0;
@@ -467,6 +471,16 @@ void fadeNotDrop(float* out, int n) {
     const double a = std::pow(10, from / 20), b = std::pow(10, hold / 20);
     for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) { const double y = out[2 * i + c] * (a + (b - a) * i / n); out[2 * i + c] = 0; mixIn(out[2 * i + c], y); }
 }
+// Stopwatch, in the simulation's own time: standstill to 100 km/h, and how long the last gear change took.
+void stopwatch(double dt) {
+    const Engine& e = *eng;
+    const double kmh = e.vel * 3.6;
+    gSmooth += (e.accel / 9.81 - gSmooth) * std::min(1.0, dt / 0.12);
+    if (kmh < 0.5) { standing = true; runT = -1; }
+    else if (standing) { standing = false; runT = 0; }
+    else if (runT >= 0) { runT += dt; if (e.brake > 0.3 || runT > 60) runT = -1; else if (kmh >= 100) { runDone = runT; runT = -1; } }
+    if (e.shifting && e.shiftTo > 0 && e.shiftFrom > 0) shiftNow += dt; else if (shiftNow > 0) { shiftDone = shiftNow; shiftNow = 0; }
+}
 API(fo_render) int fo_render(int frames, double fade0, double fade1) {
     clutchFeel();
     if (demo) driver.drive(*eng, frames / static_cast<double>(RATE));
@@ -480,6 +494,7 @@ API(fo_render) int fo_render(int frames, double fade0, double fade1) {
             airValve(static_cast<double>(STEP) / RATE);
             steadyIdle(static_cast<double>(STEP) / RATE);
             calmIdle();
+            stopwatch(static_cast<double>(STEP) / RATE);
             studio->render(*eng, pcm + 2 * i, STEP, 1, 1);
             levelByRevs(pcm + 2 * i, STEP);                                    // the engine alone, so turbo sounds never push it down
             fadeNotDrop(pcm + 2 * i, STEP);
@@ -492,8 +507,8 @@ API(fo_render) int fo_render(int frames, double fade0, double fade1) {
     const double o[] = {t.rpm, t.throttle, t.brake, t.kmh, t.kw, t.nm, t.map, t.boost, static_cast<double>(t.gear), t.g, t.slip,
                         static_cast<double>(t.running), static_cast<double>(t.starting), static_cast<double>(t.limiter), static_cast<double>(t.launch), static_cast<double>(t.traction),
                         eng->vel, eng->wheel, eng->ignition ? 1.0 : 0.0, eng->pedal, studio->env, studio->gain, eng->thetaDeg, eng->cycle,
-                        eng->idleTrim, eng->idleSpark, eng->heat, eng->thrLP};
-    std::copy(o, o + 28, tel);
+                        eng->idleTrim, eng->idleSpark, eng->heat, eng->thrLP, 1 - eng->cold, gSmooth, runT, runDone, shiftDone};
+    std::copy(o, o + 33, tel);
     if (!std::isfinite(t.rpm)) return 0;
     for (int i = 0; i < frames * 2; i += 7) if (!std::isfinite(pcm[i])) return 0;
     return 1;
