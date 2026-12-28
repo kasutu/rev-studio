@@ -24,13 +24,13 @@ const first = {
   loaded: false, started: false, on: false, b: { base: 0, v: [], u: [], cut: [] } as Build, stock: true, showStock: false, canUndo: false,
   mode: 'rev' as Mode, tune: false, tab: 'mods' as Tab, sheet: null as Sheet, saved: [] as Saved[], holding: false, recording: false,
   // lo and hi: where the shift lights turn green and red, measured: every engine pulls best to just before the limiter
-  mix: { mic: 0, vol: .8, even: 1, blip: 1, real: 0, stick: 0, joy: 0, tc: 1, lo: .88, hi: .97, let: .3, dist: QUARTER, pro: 0 },
+  mix: { mic: 0, vol: .8, even: 1, blip: 1, real: 0, stick: 0, joy: 0, tc: 1, lo: .88, hi: .97, let: .3, dist: QUARTER, start: 0 },
   say: '', tone: '' as Tone, rpm: 0, kmh: 0, bar: '0.0', kw: 0, db: '−48 dB', gear: 'N', gearTone: '' as Tone, lights: '......', firing: -1,
   tiles: TILES.map(n => ({ v: '–', n, tone: '' as Tone })) as Tile[],
   clutchIn: false, lever: 0, bad: false, calm: false,
-  drag: false, tree: 0, foul: false, slip: SLIP.map(n => ({ v: '–', n, tone: '' as Tone })) as Tile[],
+  drag: false, tree: 0, foul: false, react: 0, slip: SLIP.map(n => ({ v: '–', n, tone: '' as Tone })) as Tile[],
 };
-const MOST: Partial<Record<keyof typeof first.mix, number>> = { mic: 2, let: 1.5, dist: 5000 };
+const MOST: Partial<Record<keyof typeof first.mix, number>> = { mic: 2, let: 1.5, dist: 5000, start: 2 };
 export type State = typeof first;
 let st: State = first;
 const subs = new Set<() => void>();
@@ -230,7 +230,7 @@ export function undo() {
 export function compare() { put({ showStock: !st.showStock }); if (st.started) engine.morph(setupOf(playing())); say(st.showStock ? 'This is stock' : 'This is yours'); buzz(); blip(); }
 export function setMix(k: keyof State['mix'], v: number) {
   put({ mix: { ...st.mix, [k]: v } }); persist();
-  if (k === 'vol') volume(); else if (k !== 'lo' && k !== 'hi' && k !== 'let' && k !== 'dist') { buzz(); if (k === 'mic' || k === 'even') send('mic', st.mix.mic, st.mix.even); else if (k === 'tc') opts(); else if (k === 'joy') joyUp(); else if (k === 'real') { opts(); say(v ? 'Manual can stall now' : 'It will not stall'); } else if (k === 'blip') blip(); }
+  if (k === 'vol') volume(); else if (k !== 'lo' && k !== 'hi' && k !== 'let' && k !== 'dist' && k !== 'start') { buzz(); if (k === 'mic' || k === 'even') send('mic', st.mix.mic, st.mix.even); else if (k === 'tc') opts(); else if (k === 'joy') joyUp(); else if (k === 'real') { opts(); say(v ? 'Manual can stall now' : 'It will not stall'); } else if (k === 'blip') blip(); }
 }
 export const coldStart = () => { buzz(true); if (!st.started) { start(); return; } if (st.mode === 'demo') setMode('rev'); send('cold'); };
 
@@ -243,8 +243,8 @@ const raceKey = () => spec().name + '|' + Math.round(st.mix.dist);
 /** Puts the car on the line. The lights start by themselves once it is in 1st. */
 export function stage() {
   if (!st.started) start();
-  raced = false; send('race', st.mix.dist, st.mix.pro); if (st.mode !== 'manual') send('gear', 1, 0); else if (clutch < .5) put({ lever: 0 });
-  sayUntil = 0; put({ tree: 0, foul: false });
+  raced = false; send('race', st.mix.dist, [2, 0, 1][st.mix.start]); if (st.mode !== 'manual') send('gear', 1, 0); else if (clutch < .5) put({ lever: 0 });
+  sayUntil = 0; put({ tree: 0, foul: false, react: 0 });
 }
 export function openStrip() {
   if (spec().prop) { say('This one has no wheels'); return; }
@@ -253,7 +253,8 @@ export function openStrip() {
 }
 export function leaveStrip() { buzz(); send('race', 0, 0); put({ drag: false, tree: 0 }); }
 export function setDistance(m: number) { if (!(m > 0)) return; setMix('dist', clamp(m, 10, 5000)); stage(); }
-export function setTree(pro: number) { setMix('pro', pro); stage(); }
+/** 0: Formula 1, five reds then out. 1: ambers one by one. 2: ambers all at once. */
+export function setTree(start: number) { setMix('start', start); stage(); }
 export const setTab = (tab: Tab) => put({ tab });
 const keepSaved = () => keep('saved', st.saved.map(s => ({ name: s.name, b: pack(s.b) })));
 export const saveBuild = (name: string) => { put({ saved: [{ name: name.trim() || 'My ' + nameOf(spec().name), b: copy(st.b) }, ...st.saved], sheet: null }); keepSaved(); buzz(); say('Saved'); };
@@ -289,12 +290,12 @@ function events(list: number[]) {
 function slip(d: number[]): Tile[] {
   const on = d[33] >= 6, sec = (v: number) => v ? v.toFixed(2) : '–', far = st.mix.dist, was = bestRace[raceKey()], sp = (i: number, m: number): string => m < far - 1 ? sec(d[37 + i]) : '';
   const v = [d[36] ? signed(d[36], 3) : '–', sp(0, 18), sp(1, 101), sp(2, 201), sp(3, 305), on && d[41] > 0 ? d[41].toFixed(d[33] === 7 ? 3 : 1) : '–', d[33] === 7 ? String(Math.round(d[42])) : '–', was ? was.toFixed(3) : '–'];
-  const out = v.map((x, i): Tile => { const tone: Tone = i === 0 && d[34] ? 'hot' : i === 5 && d[33] === 7 && !d[34] ? 'go' : '', w = st.slip[i]; return w.v === x && w.tone === tone ? w : { v: x, n: SLIP[i], tone }; });
+  const out = v.map((x, i): Tile => { const tone: Tone = i === 0 && d[34] ? 'hot' : i === 0 && d[36] && !st.mix.start ? 'go' : i === 5 && d[33] === 7 && !d[34] ? 'go' : '', w = st.slip[i]; return w.v === x && w.tone === tone ? w : { v: x, n: SLIP[i], tone }; });
   return out.every((x, i) => x === st.slip[i]) ? st.slip : out;
 }
 function finished(d: number[]) {
   raced = true; const k = raceKey(), was = bestRace[k]; buzz(true);
-  if (d[34]) { say('Red light: ' + Math.abs(d[36]).toFixed(2) + ' s too early', 8000, 'hot'); return; }
+  if (d[34]) { say((st.mix.start ? 'Red light: ' : 'Jump start: ') + Math.abs(d[36]).toFixed(2) + ' s too early', 8000, 'hot'); return; }
   if (!was || d[41] < was) { bestRace = { ...bestRace, [k]: d[41] }; keep('races', bestRace); }
   say(d[41].toFixed(3) + ' s at ' + Math.round(d[42]) + ' km/h' + (was && d[41] < was ? '. New best' : ''), 8000, 'go');
 }
@@ -351,13 +352,13 @@ function frame() {
   const p: Partial<State> = { on, rpm: Math.round(rpm / 10) * 10, kmh: Math.round(d[3]), kw: Math.round(d[4]), bar: signed(Math.round(bshown * 10) / 10, 1), db: (db < 0 ? '−' : '') + Math.abs(db) + ' dB', gear: s.prop ? 'P' : g < 0 ? 'R' : g ? String(g) : 'N', gearTone: late ? 'hot' : up ? 'go' : '', tiles: tiles(t, d, on) };
   if (st.mode === 'manual' && !dragging && t > gearT && st.lever !== g) p.lever = g;
   if (st.recording && d[TEL + 2] >= 120) record();
-  if (st.drag) { p.tree = d[33] || 0; p.foul = d[34] > 0; p.slip = slip(d); if (p.tree === 7 && !raced) finished(d); }
+  if (st.drag) { p.tree = d[33] || 0; p.foul = d[34] > 0; p.react = d[36] || 0; if (p.react && p.react !== st.react) buzz(true); p.slip = slip(d); if (p.tree === 7 && !raced) finished(d); }
   put(p);
   if (t > sayUntil || up || low) {
     const slip = Math.abs(d[10]) > .3 && d[3] > 1, man = st.mode === 'manual', stick = st.mix.stick, early = st.drag && d[34] > 0 && d[33] === 6;
     put({ tone: late || low || early || d[13] || slip ? 'hot' : up ? 'go' : '',
-      say: !st.started ? '' : early ? 'Red light: ' + Math.abs(d[36]).toFixed(2) + ' s too early' : late ? 'Shift up!' : up ? 'Sweet spot: shift to ' + (g + 1) : low ? 'Shift down to ' + (g - 1) : man && clutch > .5 ? (picked ? 'Let the clutch out' : stick ? 'Pick a gear' : g > 0 ? 'Pull for up, push for down' : g ? 'Pull for neutral' : 'Pull for 1st, push for reverse')
-        : !loadedOnce ? 'Starting' : !d[18] ? (man && st.mix.real && g ? 'Stalled: clutch in, restart' : 'Engine off') : d[12] ? 'Starting' : d[14] ? 'Launch: let go of the brake' : d[13] ? 'Limiter' : st.drag && d[33] < 6 ? (d[33] === 2 ? 'Staged. Go on green' : d[33] > 2 ? 'Ready' : g ? 'Rolling up to the line' : man ? 'Clutch in, then 1st' : 'Rolling up to the line') : slip ? (d[10] > 0 ? 'Wheelspin' : 'Wheels locking') : man && !g ? (stick ? 'Clutch in to pick a gear' : 'Clutch in, pull for 1st') : '' });
+      say: !st.started ? '' : early ? (st.mix.start ? 'Red light: ' : 'Jump start: ') + Math.abs(d[36]).toFixed(2) + ' s too early' : late ? 'Shift up!' : up ? 'Sweet spot: shift to ' + (g + 1) : low ? 'Shift down to ' + (g - 1) : man && clutch > .5 ? (picked ? 'Let the clutch out' : stick ? 'Pick a gear' : g > 0 ? 'Pull for up, push for down' : g ? 'Pull for neutral' : 'Pull for 1st, push for reverse')
+        : !loadedOnce ? 'Starting' : !d[18] ? (man && st.mix.real && g ? 'Stalled: clutch in, restart' : 'Engine off') : d[12] ? 'Starting' : d[14] ? 'Launch: let go of the brake' : d[13] ? 'Limiter' : st.drag && d[33] < 6 ? (d[33] >= 2 && !st.mix.start ? '' : d[33] === 2 ? 'Staged. Go on green' : d[33] > 2 ? 'Ready' : g ? 'Rolling up to the line' : man ? 'Clutch in, then 1st' : 'Rolling up to the line') : slip ? (d[10] > 0 ? 'Wheelspin' : 'Wheels locking') : man && !g ? (stick ? 'Clutch in to pick a gear' : 'Clutch in, pull for 1st') : '' });
   }
 }
 /** For tests in a browser. */

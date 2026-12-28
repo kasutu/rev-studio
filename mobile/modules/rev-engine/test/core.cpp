@@ -60,6 +60,14 @@ int main(int argc, char** argv) {
         cmd(RevCore::Race, {100, 0}); cmd(RevCore::Pedals, {0, 0, 0}); play(.5); cmd(RevCore::Gear, {1, 0}); while (t[33] < 3) play(.01); cmd(RevCore::Pedals, {1, 0, 0}); play(8); check(t[33] == 7 && t[34] == 1 && t[36] < 0 && t[39] == 0, "jumping the light is a foul");
         cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Race, {100, 1}); cmd(RevCore::Gear, {1, 0}); while (t[33] < 2) play(.01); cmd(RevCore::Pedals, {1, 1, 0}); play(.6); check(!t[34], "brake and gas together hold the car"); cmd(RevCore::Pedals, {1, 0, 0}); play(.1);
         cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Race, {100, 1}); play(.5); cmd(RevCore::Gear, {1, 0}); while (t[33] < 2) play(.01); cmd(RevCore::Pedals, {1, 0, 0}); play(.8); check(t[34] == 1 && t[36] < -.3, "gas while staged is a foul"); std::printf("     %.2f s early\n", t[36]);
+        // The Formula 1 start: five reds a second apart, out after 1 to 5 s, and the clock stops when the car moves.
+        double least = 99, most = 0;
+        for (int k = 0; k < 6; ++k) { cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Race, {60, 2}); play(.2); cmd(RevCore::Gear, {1, 0}); double w = 0, on[7]{}; int n = 0;
+            while (t[33] < 6 && w < 14) { play(.01); w += .01; const int now = t[33] >= 3 && t[33] < 4 ? int((t[33] - 3) * 10 + 1.5) : 0; if (now > n) on[n = now] = w; }
+            const double hold = w - on[5]; least = std::min(least, hold); most = std::max(most, hold);
+            check(t[33] == 6 && n == 5 && std::abs(on[2] - on[1] - 1) < .1 && std::abs(on[5] - on[4] - 1) < .1 && hold > .9 && hold < 5.1 && !t[34] && t[35] == 0, "five reds, then out");
+            if (k > 1) continue; cmd(RevCore::Pedals, {1, 0, 0}); play(8); check(t[33] == 7 && !t[34] && t[36] > 0 && t[36] < .05, "reacts at once"); std::printf("     lights out after %.2f s, reaction %.3f\n", hold, t[36]); }
+        check(most - least > .3, "nobody can predict it"); cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Race, {60, 2}); play(.2); cmd(RevCore::Gear, {1, 0}); while (t[33] < 3.15) play(.01); cmd(RevCore::Pedals, {1, 1, 0}); play(.6); check(!t[34], "brake and gas hold it under red"); cmd(RevCore::Pedals, {1, 0, 0}); play(.6); check(t[34] == 1 && t[36] < 0, "jump start");
         cmd(RevCore::Race, {0, 0}); play(.1); check(t[33] == 0, "leaves the strip");
         // An engine built ahead of time plays like any other.
         r.load(setupOf(js, 9), RevCore::Ahead); play(.1); r.load(setupOf(js, 9), RevCore::Start); play(1.5); check(t[18] > 0 && t[0] > 300, "an engine built ahead starts");

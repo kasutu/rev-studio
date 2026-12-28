@@ -11,13 +11,20 @@ export const DISTANCES: [number, string, string][] = [[EIGHTH, '201 m', '1/8 mil
 const AMBER = '#ffb000';
 /** Two rows of small stage lights, three ambers, green and red, as on a real strip. */
 export function Tree({ wide }: { wide?: boolean }) {
-  const c = useColors(), t = useStudio(s => s.tree), foul = useStudio(s => s.foul), pro = useStudio(s => s.mix.pro === 1), [h, setH] = useState(0);
+  const c = useColors(), t = useStudio(s => s.tree), foul = useStudio(s => s.foul), pro = useStudio(s => s.mix.start === 2), [h, setH] = useState(0);
   const gap = 4, big = Math.max(12, Math.min(44, (h - 16 - 6 * gap) / 6.1)), small = big * .55, amber = (n: number) => pro ? t === 5 : t === n;
   const bulb = (key: string, d: number, on: boolean, color: string) => <View key={key} style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: on ? color : c.s2 }} />;
   const name = foul ? 'Red light' : t === 0 ? 'Off' : t === 1 ? 'Pre-stage' : t === 2 ? 'Staged' : t < 6 ? 'Amber' : 'Green';
   return <View onLayout={e => setH(e.nativeEvent.layout.height)} accessible accessibilityRole="image" accessibilityLabel={'Starting lights: ' + name} style={{ width: wide ? 76 : 70, alignSelf: 'stretch', borderRadius: 18, backgroundColor: c.s1, alignItems: 'center', justifyContent: 'center', gap }}>
     {h > 0 && <>{[1, 2].map(k => <View key={k} style={{ flexDirection: 'row', gap: 5 }}>{bulb('a', small, t >= k && t < 6, AMBER)}{bulb('b', small, t >= k && t < 6, AMBER)}</View>)}
       {[3, 4, 5].map(k => bulb('y' + k, big, amber(k), AMBER))}{bulb('g', big, t >= 6 && !foul, c.go)}{bulb('r', big, foul, c.hot)}</>}
+  </View>;
+}
+/** The Formula 1 start: one board, five lights. They go red a second apart, then all out. */
+export function Gantry({ short }: { short?: boolean }) {
+  const t = useStudio(s => s.tree), foul = useStudio(s => s.foul), [w, setW] = useState(0), lit = t >= 3 && t < 6 && !foul ? Math.round((t - 3) * 10) + 1 : 0, d = Math.min(short ? 40 : 54, (w - 60) / 5);
+  return <View onLayout={e => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={foul ? 'Jump start' : lit ? `${lit} red lights` : t >= 6 ? 'Lights out' : 'Starting lights off'} style={{ height: short ? 56 : 78, borderRadius: 18, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' }}>
+    {w > 0 && [1, 2, 3, 4, 5].map(n => <View key={n} style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: n <= lit ? '#ff1a12' : '#26282a' }} />)}
   </View>;
 }
 export function Track() {
@@ -37,14 +44,14 @@ export function StripBar() {
   </View>;
 }
 export function DistanceBody() {
-  const c = useColors(), dist = useStudio(s => s.mix.dist), pro = useStudio(s => s.mix.pro), at = DISTANCES.findIndex(x => Math.abs(x[0] - dist) < .5), [own, setOwn] = useState(at < 0 ? String(Math.round(dist)) : ''), m = parseFloat(own.replace(',', '.'));
+  const c = useColors(), dist = useStudio(s => s.mix.dist), start = useStudio(s => s.mix.start), at = DISTANCES.findIndex(x => Math.abs(x[0] - dist) < .5), [own, setOwn] = useState(at < 0 ? String(Math.round(dist)) : ''), m = parseFloat(own.replace(',', '.'));
   return <View style={{ gap: 16, padding: 4, paddingBottom: 16 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{DISTANCES.map(([d, a, b], i) => <Button key={a} label={`${a}, ${b}`} on={i === at} onPress={() => { studio.setDistance(d); studio.open(null); }} style={{ width: '48.5%', minHeight: 58, borderRadius: 14 }}>
       <Txt size={18} color={i === at ? c.bg : c.ink}>{a}</Txt><Txt medium size={14} color={i === at ? c.bg : c.dim}>{b}</Txt></Button>)}</View>
     <View style={{ gap: 6 }}><Txt>Your own distance, in metres</Txt><View style={{ flexDirection: 'row', gap: 8 }}>
       <TextInput value={own} onChangeText={t => setOwn(t.replace(/[^\d.,]/g, '').slice(0, 6))} keyboardType="decimal-pad" inputMode="decimal" placeholder="10 to 5000" placeholderTextColor={c.dim} accessibilityLabel="Your own distance, in metres" style={{ flex: 1, height: 48, borderRadius: 12, borderWidth: 2, borderColor: c.s2, paddingHorizontal: 12, fontSize: 16, color: c.ink, fontFamily: 'Saira_500Medium' }} />
       <Button label="Set" on off={!(m >= 10 && m <= 5000)} onPress={() => { studio.setDistance(m); studio.open(null); }} style={{ paddingHorizontal: 22, minHeight: 48 }} /></View></View>
-    <View style={{ gap: 6 }}><Txt>Lights</Txt><View style={{ flexDirection: 'row' }}><Choice label="Lights" options={['One by one', 'All at once']} value={pro} onPick={studio.setTree} /></View>
-      <Txt medium size={14} color={c.dim} style={{ lineHeight: 19 }}>{pro ? 'Pro tree: three ambers together, green 0.4 s later.' : 'Sportsman tree: an amber every half second, then green.'}</Txt></View>
+    <View style={{ gap: 6 }}><Txt>Lights</Txt><View style={{ flexDirection: 'row' }}><Choice label="Lights" options={['F1', 'One by one', 'All at once']} value={start} onPick={studio.setTree} /></View>
+      <Txt medium size={14} color={c.dim} style={{ lineHeight: 19 }}>{['Formula 1: five red lights, one a second. Go when they all go out, 1 to 5 s later.', 'Drag tree: an amber every half second, then green.', 'Pro drag tree: three ambers together, green 0.4 s later.'][start]}</Txt></View>
   </View>;
 }

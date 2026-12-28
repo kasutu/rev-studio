@@ -540,39 +540,45 @@ void stopwatch(double dt) {
 enum Lights { Off, PreStaged, Staged, Amber1, Amber2, Amber3, Green, Done };
 constexpr double ROLLOUT = 0.3048, SPLIT[4] = {18.288, 100.584, 201.168, 304.8};       // 60 ft, 330 ft, 1/8 mile, 1000 ft
 struct Strip {
-    int lights = Off; bool pro = false, foul = false, left = false;
+    int lights = Off, tree = 0, reds = 0; bool foul = false, left = false;
+    double roll() const { return tree == 2 ? 0 : ROLLOUT; }
     double finish = 402.336, wait = 0, clock = 0, gone = 0, react = 0, et = 0, trap = 0, split[4]{};
 } strip;
 Rng luck;
 void stripOff() { strip = Strip(); }
-// Puts the car on the line. metres 0 leaves the strip. pro: all ambers at once and 0.4 s, otherwise one by one, 0.5 s apart.
-API(fo_race) void fo_race(double metres, int pro) {
+// Puts the car on the line. metres 0 leaves the strip. tree 0: ambers one by one, 0.5 s apart. 1: all at once, green 0.4 s later.
+// 2: the Formula 1 start, as on f1-start.glitch.me: five reds a second apart, then all out after 1 to 5 s nobody can predict.
+// There the reaction is the driver's own: it ends when the gas is on and brake and clutch are let go. Under red that is a jump start.
+API(fo_race) void fo_race(double metres, int tree) {
     strip = Strip(); Engine& e = *eng; luck.s = (luck.s * 31 + static_cast<uint32_t>(e.thetaDeg * 1e4)) | 1;     // no two countdowns alike
     if (!(metres > 0) || e.spec.propeller) return;
-    strip.finish = std::max(5.0, std::min(20000.0, metres)); strip.pro = pro; strip.lights = PreStaged; strip.wait = 1.2;
+    strip.finish = std::max(5.0, std::min(20000.0, metres)); strip.tree = tree; strip.lights = PreStaged; strip.wait = 1.2;
     const bool foot = e.clutchTarget > 0.5; backwards = false; e.vel = e.wheel = 0; e.queued = 0; e.locked = false; clearWatch();
     if (e.shifting || e.gear > 1 || !foot) { e.shifting = false; e.gear = e.shiftTo = 0; e.bite = 1; }
 }
 void dragStrip(double dt) {
     Strip& s = strip; Engine& e = *eng;
     if (s.lights == Off || s.lights == Done) return;
+    const auto gone = [&] { return s.tree == 2 ? e.vel > 0.05 || (e.gear > 0 && foot >= 0.05 && e.brakeTarget < 0.1 && e.clutchTarget < 0.5) : s.gone >= ROLLOUT; };
     if (s.lights < Amber1) {
         // The tree waits for the driver: in 1st, engine running. Until the car is staged, the brakes hold it.
+        const double early = s.tree == 2 ? 6 : s.tree ? 0.4 : 1.5;
         const bool ready = e.gear > 0 && !backwards && !e.shifting && e.ignition;
-        if (s.lights == PreStaged || e.gasTarget < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }
-        else if ((s.gone += e.vel * dt) >= ROLLOUT) { s.left = s.foul = true; s.lights = Green; s.react = -s.clock - (s.pro ? 0.4 : 1.5); s.clock = s.react; return; }      // left before the lights even started
+        if (s.lights == PreStaged || foot < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }
+        else if (s.gone += e.vel * dt, gone()) { s.left = s.foul = true; s.lights = Green; s.react = -s.clock - early; s.clock = s.react; return; }      // left before the lights even started
         s.lights = ready && s.wait <= 0 ? Staged : PreStaged;
-        if (s.lights == PreStaged) { s.wait = std::max(0.0, s.wait - dt); s.clock = 0.9 + 1.1 * luck.uni(); return; }
-        if ((s.clock -= dt) <= 0) { s.lights = s.pro ? Amber3 : Amber1; s.clock = s.pro ? -0.4 : -1.5; }
+        if (s.lights == PreStaged) { s.wait = std::max(0.0, s.wait - dt); s.clock = s.tree == 2 ? 0.6 : 0.9 + 1.1 * luck.uni(); return; }
+        if ((s.clock -= dt) <= 0) { s.lights = s.tree == 1 ? Amber3 : Amber1; s.reds = 1; s.wait = 0; s.clock = s.tree == 2 ? -(5 + 4 * luck.uni()) : -early; }
         return;
     }
-    s.clock += dt; s.gone += e.vel * dt;                                          // clock: seconds since green, negative before it
-    if (!s.left && s.gone < ROLLOUT && s.clock < 0 && e.gasTarget < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }        // idling, held by the brakes
-    if (!s.left && s.gone >= ROLLOUT) { s.left = true; s.react = s.clock; if (s.clock < 0) { s.foul = true; s.lights = Green; } }
-    if (s.lights < Green) s.lights = s.clock >= 0 ? Green : s.pro ? Amber3 : s.clock >= -0.5 ? Amber3 : s.clock >= -1.0 ? Amber2 : Amber1;
+    s.clock += dt; s.wait += dt; s.gone += e.vel * dt;                                          // clock: seconds since green, negative before it
+    if (!s.left && !gone() && s.clock < 0 && foot < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }        // idling, held by the brakes
+    if (!s.left && gone()) { s.left = true; s.react = s.clock; if (s.clock < 0) { s.foul = true; s.lights = Green; } }
+    if (s.lights < Green) s.lights = s.clock >= 0 ? Green : s.tree == 2 ? Amber1 : s.tree == 1 ? Amber3 : s.clock >= -0.5 ? Amber3 : s.clock >= -1.0 ? Amber2 : Amber1;
+    s.reds = std::min(5, 1 + static_cast<int>(s.wait));
     if (!s.left) return;
     s.et = s.clock - s.react;
-    const double run = s.gone - ROLLOUT;
+    const double run = s.gone - s.roll();
     for (int i = 0; i < 4; ++i) if (!s.split[i] && run >= SPLIT[i] && SPLIT[i] < s.finish) s.split[i] = s.et;
     if (run >= s.finish) { s.et -= (run - s.finish) / std::max(0.1, e.vel); s.trap = e.vel * 3.6; s.lights = Done; }
 }
@@ -608,7 +614,7 @@ API(fo_render) int fo_render(int frames, double fade0, double fade1) {
                         static_cast<double>(t.running), static_cast<double>(t.starting), static_cast<double>(t.limiter), static_cast<double>(t.launch), static_cast<double>(t.traction),
                         eng->vel, eng->wheel, eng->ignition ? 1.0 : 0.0, eng->pedal, studio->env, studio->gain, eng->thetaDeg, eng->cycle,
                         eng->idleTrim, eng->idleSpark, eng->heat, eng->thrLP, 1 - eng->cold, gSmooth, runT, runDone, shiftDone,
-                        static_cast<double>(strip.lights), strip.foul ? 1.0 : 0.0, std::max(0.0, strip.gone - ROLLOUT), strip.react, strip.split[0], strip.split[1], strip.split[2], strip.split[3], strip.et, strip.trap};
+                        strip.lights + (strip.tree == 2 && strip.lights == Amber1 ? (strip.reds - 1) / 10.0 : 0), strip.foul ? 1.0 : 0.0, std::max(0.0, strip.gone - strip.roll()), strip.react, strip.split[0], strip.split[1], strip.split[2], strip.split[3], strip.et, strip.trap};
     static_assert(sizeof o == sizeof tel);
     std::copy(std::begin(o), std::end(o), tel);
     if (!std::isfinite(t.rpm)) return 0;
