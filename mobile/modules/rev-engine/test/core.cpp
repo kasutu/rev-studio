@@ -15,9 +15,10 @@ static V setupOf(const std::string& js, int engine, bool list = true) {
     for (int i = 0; i < 25; ++i) { a.push_back(std::strtod(p, &e)); p = e + 1; }
     p = std::strstr(p, "\"cyl\":[") + 7; V c; int n = 0;
     while (*p == '[') { ++p; double x[4]; for (double& q : x) { q = std::strtod(p, &e); p = e + 1; } c.insert(c.end(), {x[0], x[1], list ? x[2] : 0, x[3], 1}); ++n; if (*p == ',') ++p; }
-    a.push_back(n); a.insert(a.end(), c.begin(), c.end()); return a;
+    a.push_back(n); a.insert(a.end(), c.begin(), c.end());
+    p = std::strstr(p, "\"x\":[") + 5; for (int i = 0; i < EXTRAS; ++i) { a.push_back(std::strtod(p, &e)); p = e + 1; } return a;
 }
-int main(int argc, char**) {
+int main(int argc, char** argv) {
     RevCore& r = RevCore::get(); const std::string js = r.specs(); using clk = std::chrono::steady_clock;
     int engines = 0; for (size_t p = 0; (p = js.find("{\"name\"", p)) != std::string::npos; ++p) ++engines;
     check(engines == 42, "42 engines");
@@ -32,7 +33,7 @@ int main(int argc, char**) {
         r.command(RevCore::Opts, {1, 1, 0, 0}); r.command(RevCore::Pedals, {1, 0, 0}); play(6); check(t[3] > 80 && t[8] > 1, "automatic drives away"); std::printf("     %.0f km/h gear %.0f, 0-100 %.2f\n", t[3], t[8], t[31]);
         const double was = t[3]; V s = setupOf(js, 35); s[1 + 11] = 2.8; r.morph(s); play(0.2); check(t[3] > was - 5, "tuning keeps it rolling");
         s[1 + 16] = 2; s[1 + 0] = 4; r.load(s, RevCore::Warm); play(0.3); check(t[3] > was - 10 && t[18] > 0, "a rebuild keeps it rolling");
-        s.insert(s.end(), {100, 0, .6, -1, 1}); s[26] += 1; r.morph(s); play(0.4); check(t[3] > was - 15 && t[18] > 0, "another cylinder while driving");
+        s.insert(s.end() - EXTRAS, {100, 0, .6, -1, 1}); s[26] += 1; r.morph(s); play(0.4); check(t[3] > was - 15 && t[18] > 0, "another cylinder while driving");
         r.record(true); play(1); const double sec = r.saveRecording("/tmp/rev-test.wav"); check(std::fabs(sec - 1) < 0.03, "records a second"); std::remove("/tmp/rev-test.wav");
         r.pause(true); play(0.3); peak = 0; play(0.2); check(peak == 0, "quiet when paused"); r.pause(false);
         r.command(RevCore::Pedals, {0, 0, 0});
@@ -40,7 +41,39 @@ int main(int argc, char**) {
         for (int i = 0; i < 42; ++i) { r.load(setupOf(js, i, i % 2), RevCore::Start); play(0.05); r.command(RevCore::Pedals, {1, 0, 0}); peak = 0; const auto a = clk::now(); play(1.2); const double used = std::chrono::duration<double>(clk::now() - a).count() / 1.2;
             if (used > worst) { worst = used; worstAt = i; } if (peak < 0.02 || t[18] <= 0) { ++silent; std::printf("     silent: %d\n", i); } r.command(RevCore::Pedals, {0, 0, 0}); }
         check(silent == 0, "every engine starts and sounds"); std::printf("     heaviest: engine %d, %.0f%% of one core\n", worstAt, worst * 100);
-        r.load({99}, 0); r.load(V(27, NAN), 0); r.command(99, {}); r.command(1, {}); r.command(1, {NAN, 0, 0}); r.load(setupOf(js, 35), 0); play(1); r.command(1, {NAN, NAN, NAN}); play(1); check(t[18] > 0 && t[0] > 400, "bad input is ignored");
+        r.load({99}, 0); r.load(V(27, NAN), 0); r.command(RevCore::Race, {NAN, 0}); r.command(99, {}); r.command(1, {}); r.command(1, {NAN, 0, 0}); r.load(setupOf(js, 35), 0); play(1); r.command(1, {NAN, NAN, NAN}); play(1); check(t[18] > 0 && t[0] > 400, "bad input is ignored");
+        // Reverse sits below neutral and needs a standstill.
+        const auto cmd = [&](int k, V a) { r.command(k, a); }; const auto told = [&](double e) { for (size_t i = TEL + 3; i < t.size(); ++i) if (t[i] == e) return true; return false; };
+        const auto fresh = [&](V a, V o) { cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Opts, o); r.load(a, RevCore::Start); play(2); };
+        fresh(setupOf(js, 35), {1, 1, 0, 0}); cmd(RevCore::Gear, {-1, 0}); cmd(RevCore::Pedals, {.6, 0, 0}); play(4); check(t[8] == -1 && t[3] > 8, "backs up in reverse, and the automatic stays there"); std::printf("     %.0f km/h\n", t[3]);
+        cmd(RevCore::Gear, {1, 0}); play(.1); check(told(RevCore::Refused4) && t[8] == -1, "must stop before going forward");
+        cmd(RevCore::Pedals, {0, 1, 0}); play(3); cmd(RevCore::Gear, {1, 0}); cmd(RevCore::Pedals, {1, 0, 0}); play(3); check(t[8] >= 1 && t[3] > 40, "forward again");
+        cmd(RevCore::Gear, {-1, 0}); play(.1); check(told(RevCore::Refused4), "no reverse at speed");
+        fresh(setupOf(js, 35), {0, 1, 0, 0}); cmd(RevCore::Gear, {-1, 1}); play(.1); check(told(RevCore::Refused3), "reverse needs the clutch in H-gate");
+        cmd(RevCore::Pedals, {0, 0, 1}); play(.2); cmd(RevCore::Gear, {-1, 1}); play(.2); check(t[8] == -1, "clutch in, reverse goes in"); cmd(RevCore::Gear, {0, 1}); cmd(RevCore::Pedals, {0, 0, 0}); play(.5); check(t[8] == 0, "and out again");
+        // The strip: 402 m, both trees, a clean start, a jumped one.
+        for (int pro = 0; pro < 2; ++pro) {
+            fresh(setupOf(js, 35), {1, 1, 0, 0}); cmd(RevCore::Race, {402.336, double(pro)}); cmd(RevCore::Gear, {1, 0}); double wait = 0; int seen = 0;
+            while (t[33] < 6 && wait < 8) { play(.01); wait += .01; seen |= 1 << int(t[33]); } check(t[33] == 6 && t[35] == 0 && t[34] == 0 && seen == (pro ? 0b1100110 : 0b1111110), "the tree counts down and the car waits");
+            cmd(RevCore::Pedals, {1, 0, 0}); play(20); check(t[33] == 7 && !t[34] && t[36] > 0 && t[37] > 1 && t[37] < t[38] && t[38] < t[39] && t[39] < t[40] && t[40] < t[41] && t[41] < 20, "runs the quarter mile");
+            std::printf("     tree %.2f s, reaction %.3f, 60 ft %.2f, 1/8 %.2f, 1/4 %.2f at %.0f km/h\n", wait, t[36], t[37], t[39], t[41], t[42]); }
+        cmd(RevCore::Race, {100, 0}); cmd(RevCore::Pedals, {0, 0, 0}); play(.5); cmd(RevCore::Gear, {1, 0}); while (t[33] < 3) play(.01); cmd(RevCore::Pedals, {1, 0, 0}); play(8); check(t[33] == 7 && t[34] == 1 && t[36] < 0 && t[39] == 0, "jumping the light is a foul");
+        cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Race, {100, 1}); cmd(RevCore::Gear, {1, 0}); while (t[33] < 2) play(.01); cmd(RevCore::Pedals, {1, 1, 0}); play(.6); check(!t[34], "brake and gas together hold the car"); cmd(RevCore::Pedals, {1, 0, 0}); play(.1);
+        cmd(RevCore::Pedals, {0, 0, 0}); cmd(RevCore::Race, {100, 1}); play(.5); cmd(RevCore::Gear, {1, 0}); while (t[33] < 2) play(.01); cmd(RevCore::Pedals, {1, 0, 0}); play(.8); check(t[34] == 1 && t[36] < -.3, "gas while staged is a foul"); std::printf("     %.2f s early\n", t[36]);
+        cmd(RevCore::Race, {0, 0}); play(.1); check(t[33] == 0, "leaves the strip");
+        // An engine built ahead of time plays like any other.
+        r.load(setupOf(js, 9), RevCore::Ahead); play(.1); r.load(setupOf(js, 9), RevCore::Start); play(1.5); check(t[18] > 0 && t[0] > 300, "an engine built ahead starts");
+    } else if (argv[1][0] == 'x') {                                          // every extra setting at its ends, while driving
+        float out[512]; V t; int fails = 0; const double lo[] = {1,40,1.05,.02,50,.3,0,.5,0,0,20,.05,.1,.1,0,0,0,300,0,0,0,0,0,0,0,1,.2,0,0,.4,.4,0,.4}, hi[] = {10,600,1.9,1,20000,3,3,1.6,.5,2,100,1.5,20,3,2,3,3,12000,3,2,1,3,3,3,3,8,3,3,3,2.5,2.5,3,2.5};
+        const auto play = [&](double sec) { double p = 0; for (int i = 0; i < sec * 48000 / 256; ++i) { while (r.buildTick(false)) {} while (r.renderTick()) {} r.pull(out, 256); for (float x : out) { if (!std::isfinite(x)) ++fails; p += std::fabs(x); } } t = r.poll(); for (size_t i = TEL + 3; i < t.size(); ++i) if (t[i] == RevCore::Failed) ++fails; return p; };
+        r.command(RevCore::Volume, {1}); r.command(RevCore::Opts, {1, 1, 0, 0});
+        const int part = argv[1][1] ? argv[1][1] - '0' : -1, which[] = {35, 9, 17, 22, 30, 41}; for (int k = 0; k < 6; ++k) if (part < 0 || k == part) { const V base = setupOf(js, which[k]); const size_t x = base.size() - EXTRAS;
+            for (int i = 0; i < EXTRAS; ++i) for (int end = 0; end < 2; ++end) { V s = base; s[x + i] = end ? hi[i] : lo[i]; r.command(RevCore::Pedals, {0, 0, 0}); r.load(base, RevCore::Start); play(.6); r.command(RevCore::Pedals, {1, 0, 0}); play(.7); r.morph(s); const double p = play(.5); r.command(RevCore::Pedals, {0, 0, 0}); play(.3); const int was = fails;
+                if (p < 1 || t[18] <= 0 || was) { std::printf("     engine %d extra %d %s: %s\n", which[k], i, end ? "max" : "min", was ? "ran away" : "silent"); ++fails; }
+                r.load(s, RevCore::Start); play(.6); r.command(RevCore::Pedals, {1, 0, 0}); if (play(.4) < 1 || fails != was) { std::printf("     engine %d extra %d %s, built: bad\n", which[k], i, end ? "max" : "min"); ++fails; } } }
+        check(fails == 0, "every extra setting works at its ends");
+        if (part <= 0) for (int g = 1; g <= 10; ++g) { V s = setupOf(js, 35); s[s.size() - EXTRAS] = g; r.load(s, RevCore::Start); r.command(RevCore::Pedals, {1, 0, 0}); play(6); if (t[8] > g || t[3] < (g > 1 ? 60 : 25)) { ++fails; std::printf("     %d gears: gear %.0f at %.0f km/h\n", g, t[8], t[3]); } V u = setupOf(js, 35); u[u.size() - EXTRAS] = 11 - g; const double v = t[3]; r.morph(u); play(.5); if (t[8] > 11 - g || t[3] < v - 6) { ++fails; std::printf("     %d to %d gears: gear %.0f, %.0f to %.0f km/h\n", g, 11 - g, t[8], v, t[3]); } }
+        check(fails == 0, "1 to 10 gears, and changing them while driving");
     } else {                                                               // real threads, wild tapping
         r.run(); float out[1024]; long dry = 0, n = 0; const auto end = clk::now() + std::chrono::seconds(20); auto tick = clk::now(); V t; int loads = 0; std::srand(1);
         r.command(RevCore::Volume, {1}); r.load(setupOf(js, 35), 0);

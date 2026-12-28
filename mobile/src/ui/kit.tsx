@@ -9,11 +9,14 @@ export type Colors = typeof dark;
 export const useColors = () => useColorScheme() === 'light' ? light : dark;
 
 export function Txt({ size = 15, color, medium, style, ...p }: TextProps & { size?: number; color?: ColorValue; medium?: boolean }) {
-  const c = useColors(), line = StyleSheet.flatten(style)?.lineHeight, high = Platform.OS === 'ios' && line ? (size * 1.574 - line) / 2 : 0; // iOS lifts text when lines are tighter than the font's own
-  return <RNText maxFontSizeMultiplier={1.15} {...p} style={[{ fontFamily: medium ? 'Saira_500Medium' : 'Saira_600SemiBold', fontSize: size, color: color ?? c.ink, fontVariant: ['tabular-nums'], includeFontPadding: false }, high > .5 && { transform: [{ translateY: high }] }, style]} />;
+  const c = useColors(), line = StyleSheet.flatten(style)?.lineHeight, over = Platform.OS === 'ios' && line ? (size * 1.574 - line) / 2 : 0;
+  // iOS lifts and clips text whose lines are tighter than the font's own. One line keeps its natural height and pulls its neighbours in.
+  const one = p.allowFontScaling === false || p.numberOfLines === 1;
+  return <RNText maxFontSizeMultiplier={1.15} {...p} style={[{ fontFamily: medium ? 'Saira_500Medium' : 'Saira_600SemiBold', fontSize: size, color: color ?? c.ink, fontVariant: ['tabular-nums'], includeFontPadding: false }, over > .5 && !one && { transform: [{ translateY: over }] }, style, over > .5 && one && { lineHeight: size * 1.574, marginVertical: -over }]} />;
 }
 
 const ICONS = {
+  flag: 'M5 21V4M5 4h14l-3 4.500 3 4.500H5', joy: 'M12 12m-8.500 0a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0', pedals: 'M5 5h4v12H5zM14 5h5v14h-5z',
   prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', undo: 'M9 5L4 10l5 5M4 10h10a6 6 0 010 11h-3', save: 'M6 3h12v18l-6-5-6 5z',
   power: 'M12 3v9M6.5 6.5a8 8 0 1011 0', sound: 'M3 9v5h3.5L11 18V5L6.5 9zM14 9a4 4 0 010 5', tune: 'M4 7h9M19 7h1M4 17h1M11 17h9M13.4 7a2.6 2.6 0 105.2 0a2.6 2.6 0 10-5.2 0M5.4 17a2.6 2.6 0 105.2 0a2.6 2.6 0 10-5.2 0',
 };

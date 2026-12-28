@@ -46,19 +46,22 @@ const std::string& RevCore::specs() {
 static bool valid(const std::vector<double>& a, int count) {
     if (a.size() < HEAD || a[0] < 0 || a[0] >= count || a[HEAD - 1] < 0 || a[HEAD - 1] > 24) return false;
     for (double x : a) if (!std::isfinite(x)) return false;
-    return a.size() == HEAD + PER * static_cast<size_t>(a[HEAD - 1]);
+    const size_t cyl = HEAD + PER * static_cast<size_t>(a[HEAD - 1]);
+    return a.size() == cyl || a.size() == cyl + EXTRAS;
 }
 void RevCore::setup(const Sim& s, const std::vector<double>& a) {
     s.base(static_cast<int>(a[0]));
     for (int i = 0; i < VALUES; ++i) s.set(i, a[1 + i]);
-    const int n = static_cast<int>(a[HEAD - 1]);
+    const int n = static_cast<int>(a[HEAD - 1]); const size_t x = HEAD + PER * static_cast<size_t>(n);
+    if (a.size() > x) for (int i = 0; i < EXTRAS; ++i) s.extra(i, a[x + static_cast<size_t>(i)]);
     // Header length 0 marks a stock layout: the cylinders are only listed for their on/off switch.
     for (int i = 0; i < n; ++i) { const double* c = &a[HEAD + PER * i]; if (c[2] > 0) s.cyl(c[0], static_cast<int>(c[1]), c[2], static_cast<int>(c[3])); }
 }
 
 void RevCore::load(const std::vector<double>& a, int how) {
     { std::lock_guard<std::mutex> l(m); init(); if (!valid(a, count)) return;
-      nextHow = nextHow == Start ? Start : how; next = wanted = a; calibAt = 0; ++turn; }
+      if (how == Ahead) { ahead = a; wakeBuild.notify_one(); return; }
+      ahead.clear(); nextHow = nextHow == Start ? Start : how; next = wanted = a; calibAt = 0; ++turn; }
     wakeBuild.notify_one();
 }
 void RevCore::morph(const std::vector<double>& a) {
@@ -73,8 +76,8 @@ void RevCore::morph(const std::vector<double>& a) {
     wakeBuild.notify_one();
 }
 void RevCore::command(int kind, const std::vector<double>& a) {
-    static const size_t need[] = {0, 3, 4, 2, 0, 1, 0, 2, 0, 0, 1};
-    if (kind < Pedals || kind > Volume || a.size() < need[kind]) return;
+    static const size_t need[] = {0, 3, 4, 2, 0, 1, 0, 2, 0, 0, 1, 2};
+    if (kind < Pedals || kind > Race || a.size() < need[kind]) return;
     for (double x : a) if (!std::isfinite(x)) return;
     std::lock_guard<std::mutex> l(m);
     cmds.push_back({kind, a});
@@ -90,24 +93,28 @@ std::vector<double> RevCore::poll() {
 // ---------- build thread ----------
 bool RevCore::buildTick(bool canWait) {
     std::unique_lock<std::mutex> l(m);
-    const auto due = [&] { return quit || (!swapReady && (nextHow >= 0 || (calibAt > 0 && now() >= calibAt))); };
+    const auto due = [&] { return quit || (!swapReady && (nextHow >= 0 || (calibAt > 0 && now() >= calibAt) || !ahead.empty())); };
     if (!due()) { if (!canWait) return false; wakeBuild.wait_for(l, std::chrono::milliseconds(calibAt > 0 ? 50 : 500), due); if (!due()) return true; }
     if (quit) return false;
     const int spare = playing ? 1 - act : act; const Sim& s = *sim[spare];
     if (nextHow >= 0) {
         const std::vector<double> a = next; const int how = nextHow; const bool warm = how == Warm && telOut[18] > 0;
         std::vector<double> t = telOut; const double mc[2] = {mic[0], mic[1]};
+        const bool ready = how == Start && have[spare] == a; have[spare].clear();
         nextHow = -1; calibAt = 0;
         l.unlock();
-        setup(s, a); s.mic(static_cast<int>(mc[0]), mc[1]); s.build();
+        if (!ready) { setup(s, a); s.mic(static_cast<int>(mc[0]), mc[1]); s.build(); }
         if (warm) { t[0] = std::max(t[0], a[2] * 0.8); t[18] = 1; std::copy(t.begin(), t.end(), s.tel()); s.carry(6144); }
         l.lock();
         if (nextHow >= 0 && !(nextHow == Warm && how == Start)) return true;                 // already out of date
         if (nextHow >= 0) { nextHow = Start; return true; }
         swapSetup = a; swapHow = how; swapOn = spare; swapReady = true;
+    } else if (!(calibAt > 0 && now() >= calibAt)) {
+        const std::vector<double> a = ahead; ahead.clear(); have[spare].clear();
+        l.unlock(); setup(s, a); s.build(); l.lock(); have[spare] = a;
     } else {
         // Measures the changed engine's loudness, so it plays as loud as a freshly built one.
-        const std::vector<double> a = wanted; const long mine = turn; calibAt = 0;
+        const std::vector<double> a = wanted; const long mine = turn; calibAt = 0; have[spare].clear();
         l.unlock(); setup(s, a); s.build(); const std::vector<double> g = {s.gain(0), s.gain(1), s.gain(2), s.gain(3)}; l.lock();
         if (mine == turn && !swapReady) { gainsNew = g; gainsWaiting = true; }
     }
@@ -129,9 +136,10 @@ void RevCore::obey(const Cmd& c) {
         case Opts: s.opts(n(0), n(1), n(2), n(3)); break;
         case Mic: s.mic(n(0), a[1]); break;
         case Fire: for (size_t i = 0; i < a.size(); ++i) s.fire(static_cast<int>(i), n(i)); break;
-        case Shift: if (s.shift(n(0)) == 2) tell(TooFast); break;
+        case Shift: { const int r = s.shift(n(0)); if (r > 1) tell(r == 4 ? Refused4 : TooFast); break; }
         case Neutral: s.neutral(); break;
-        case Gear: { const int r = s.gear(n(0), n(1)); if (r > 1) tell(r == 2 ? Refused2 : Refused3); break; }
+        case Gear: { const int r = s.gear(n(0), n(1)); if (r > 1) tell(r == 2 ? Refused2 : r == 3 ? Refused3 : Refused4); break; }
+        case Race: s.race(a[0], n(1)); break;
         case Power: s.power(); break;
         case Cold: s.cold(); break;
         case -1:
@@ -162,7 +170,9 @@ void RevCore::output(const float* pcm, int n) {
     for (int i = 0; i < n; ++i) {
         const double g = from + (vol - from) * i / n;
         for (int c = 0; c < 2; ++c) {
-            const float dry = pcm[2 * i + c], x = std::max(-1.0f, std::min(1.0f, static_cast<float>(dry * g)));
+            const float dry = pcm[2 * i + c]; double y = dry * g; const double over = std::fabs(y) - 0.8;
+            if (over > 0) y = std::copysign(0.8 + 0.19 * std::tanh(over / 0.19), y);             // round loud bangs off, never cut them flat
+            const float x = static_cast<float>(y);
             e[c] += x * x; ring[static_cast<size_t>(((w + i) & (RING - 1)) * 2 + c)] = x;
             if (rec && tape.size() < TAPE) tape.push_back(static_cast<int16_t>(std::max(-1.0f, std::min(1.0f, dry)) * 32767));
         }
@@ -202,12 +212,15 @@ void RevCore::pull(float* out, int frames) {
     // Ask for enough to cover this device's bursts; when it still runs dry, keep more in hand.
     const int least = std::min(RING - BLOCK, std::max(BLOCK * 3, frames * 2 + BLOCK));
     if (goal < least) goal = least;
-    if (!flowing && have < std::min<long long>(goal, frames + BLOCK)) { std::memset(out, 0, sizeof(float) * 2 * static_cast<size_t>(frames)); return; }
+    // When the sound comes late, the last note fades out and the next one fades in. A jump to zero would click.
+    const auto rest = [&](int from) { for (int i = from; i < frames; ++i) for (int c = 0; c < 2; ++c) { last[c] *= 0.985f; if (std::fabs(last[c]) < 1e-6f) last[c] = 0; out[2 * i + c] = last[c]; } };
+    if (!flowing && have < std::min<long long>(goal, frames + BLOCK)) { rest(0); fadeIn = 0; return; }
     flowing = true;
     const int n = static_cast<int>(std::min<long long>(have, frames));
-    for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) out[2 * i + c] = ring[static_cast<size_t>(((r + i) & (RING - 1)) * 2 + c)];
+    for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) last[c] = out[2 * i + c] = ring[static_cast<size_t>(((r + i) & (RING - 1)) * 2 + c)] * std::min(1.0f, fadeIn + static_cast<float>(i) / 256);
+    fadeIn = std::min(1.0f, fadeIn + static_cast<float>(n) / 256);
     if (n < frames) {
-        std::memset(out + 2 * n, 0, sizeof(float) * 2 * static_cast<size_t>(frames - n));
+        rest(n); fadeIn = 0;
         flowing = false; goal = std::min(BLOCK * 24, goal + BLOCK * 2);
     }
     readTo.store(r + n, std::memory_order_release);

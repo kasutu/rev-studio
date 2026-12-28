@@ -11,13 +11,13 @@
 class RevCore {
 public:
     // Numbers shared with src/native.ts.
-    enum Kind { Pedals = 1, Opts, Mic, Fire, Shift, Neutral, Gear, Power, Cold, Volume };
-    enum Event { TooFast = 1, Refused2, Refused3, Failed, Loaded };
-    enum How { Start = 0, Warm = 1 };
+    enum Kind { Pedals = 1, Opts, Mic, Fire, Shift, Neutral, Gear, Power, Cold, Volume, Race };
+    enum Event { TooFast = 1, Refused2, Refused3, Failed, Loaded, Refused4 };
+    enum How { Start = 0, Warm = 1, Ahead = 2 };                    // Ahead: build it now, it will probably be asked for next
 
     static RevCore& get();
     const std::string& specs();                                     // JSON list of every engine
-    // setup: [base, 25 values, cylinders, then degrees, bank, header length, header, fires for each]
+    // setup: [base, 25 values, cylinders, then degrees, bank, header length, header, fires for each, then 33 extras]
     void load(const std::vector<double>& setup, int how);           // build it, then swap over
     void morph(const std::vector<double>& setup);                   // turn the running engine into it
     void command(int kind, const std::vector<double>& args);
@@ -43,7 +43,8 @@ private:
     std::mutex m;                                                   // guards everything up to the next blank line
     std::condition_variable wakeBuild, wakeRender;
     std::vector<Cmd> cmds;
-    std::vector<double> next, wanted; int nextHow = -1;             // next: to build. wanted: latest setup asked for
+    std::vector<double> next, wanted, ahead, have[2];              // have: what a spare engine was built as, when it is still untouched
+    int nextHow = -1;             // next: to build. wanted: latest setup asked for
     double calibAt = 0; long turn = 0;
     bool swapReady = false; int swapHow = 0, swapOn = 0; std::vector<double> swapSetup;
     std::vector<double> events, telOut = std::vector<double>(TEL, 0.0);
@@ -59,6 +60,7 @@ private:
     std::vector<float> ring = std::vector<float>(RING * 2);
     std::atomic<long long> wrote{0}, readTo{0};
     std::atomic<int> goal{BLOCK * 4}; std::atomic<bool> flowing{false};
+    float last[2]{}, fadeIn = 1;                                    // audio callback only
     std::atomic<double> level[2] = {{-48}, {-48}};
     std::atomic<bool> recording{false}; std::atomic<long> taped{0}; std::mutex tapeLock;
     bool threads = false; std::atomic<bool> quit{false}; std::thread renderer, builder;

@@ -302,70 +302,88 @@ const badges=n=>{const u=usedBy(n),show=u.length>3?u.slice(0,2):u;return u.lengt
 // ---------- audio: two workers simulate, one sink plays ----------
 // While one worker plays, the other builds the changed engine; then they swap, with a crossfade.
 function workerMain(){
- let x,port,active=false,need=0,first=true,n=0;
- const N=512, str=p=>{const u=new Uint8Array(x.memory.buffer);let e=p;while(u[e])e++;return new TextDecoder().decode(u.slice(p,e))};
- const pcm=()=>new Float32Array(x.memory.buffer,x.fo_pcm(),N*2).slice(), tel=()=>Array.from(new Float64Array(x.memory.buffer,x.fo_tel(),33)), carry=(d,w)=>{new Float64Array(x.memory.buffer,x.fo_tel(),33).set(d);x.fo_carry(w)};
+ let x,port,active=false,need=0,first=true,n=0,rate=48000,N=512,OUT=512,spent=0,timed=0,pool=[],view=null,h=new Float32Array(8);
+ // The simulation can run at a lower rate on slow devices. A smooth curve through its samples brings it back to 48 kHz.
+ const load=bytes=>{const mod=new WebAssembly.Module(bytes),imp={};for(const i of WebAssembly.Module.imports(mod))(imp[i.module]??={})[i.name]=()=>0;
+  x=new WebAssembly.Instance(mod,imp).exports;x._initialize?.();view=null;rate=x.fo_rate();OUT=rate===48000?512:768;N=OUT*rate/48000;pool=[];return x.fo_init()};
+ const str=p=>{const u=new Uint8Array(x.memory.buffer);let e=p;while(u[e])e++;return new TextDecoder().decode(u.slice(p,e))};
+ const pcm=()=>{if(view?.buffer!==x.memory.buffer)view=new Float32Array(x.memory.buffer,x.fo_pcm(),8192);const o=pool.pop()||new Float32Array(OUT*2);   // blocks come back from the player and are used again
+  if(N===OUT){for(let i=0;i<OUT*2;i++)o[i]=view[i];return o}
+  const step=N/OUT;for(let i=0;i<OUT;i++){const p=i*step,k=p|0,f=p-k;for(let c=0;c<2;c++){const at=j=>j<0?h[(j+4)*2+c]:view[j*2+c],a=at(k-3),b=at(k-2),d=at(k-1),e=at(k);o[i*2+c]=b+.5*f*(d-a+f*(2*a-5*b+4*d-e+f*(3*(b-d)+e-a)))}}
+  for(let i=0;i<8;i++)h[i]=view[(N-4)*2+i];return o}, tel=()=>Array.from(new Float64Array(x.memory.buffer,x.fo_tel(),33)), carry=(d,w)=>{new Float64Array(x.memory.buffer,x.fo_tel(),33).set(d);x.fo_carry(w)};
  const ctl=c=>{if(c.opts)x.fo_opts(...c.opts);if(c.ped)x.fo_pedals(...c.ped);if(c.mic)x.fo_mic(...c.mic);
-  if(c.fire)for(const f of c.fire)x.fo_fire(...f);if(c.gains)x.fo_gains(...c.gains);if(c.shift&&x.fo_shift(c.shift)===2)postMessage({t:'fast'});
+  if(c.fire)for(const f of c.fire)x.fo_fire(...f);if(c.gains)x.fo_gains(...c.gains);if(c.shift){const r=x.fo_shift(c.shift);if(r>1)postMessage({t:'fast',r})}
   if(c.neutral)x.fo_neutral();if(c.gear){const r=x.fo_gear(...c.gear);if(r>1)postMessage({t:'gear',r})}if(c.power)x.fo_power();if(c.cold)x.fo_cold()};
- const pump=()=>{while(active&&need>0){need--;const ok=x.fo_render(N,first?0:1,1);first=false;
-   if(!ok){active=false;port.postMessage(new Float32Array(N*2));postMessage({t:'fail'});return}
+ const pump=()=>{while(active&&need>0){need--;const t0=performance.now(),ok=x.fo_render(N,first?0:1,1);first=false;spent+=performance.now()-t0;if(++timed===60){postMessage({t:'load',v:spent/(60*OUT/48)});spent=timed=0}
+   if(!ok){active=false;postMessage({t:'fail'});return}
    const b=pcm();port.postMessage(b,[b.buffer]);if(!(n++&1))postMessage({t:'tel',d:tel()})}};
  const setup=m=>{x.fo_base(m.base);m.v.forEach((v,i)=>x.fo_set(i,v));for(const c of m.cyl)x.fo_cyl(...c)};
  onmessage=async e=>{const m=e.data;
-  if(m.t==='init'){port=m.port;const mod=await WebAssembly.compile(m.bytes),imp={};
-   for(const i of WebAssembly.Module.imports(mod))(imp[i.module]??={})[i.name]=()=>0;
-   x=(await WebAssembly.instantiate(mod,imp)).exports;x._initialize?.();const c=x.fo_init(),l=[];for(let i=0;i<c;i++)l.push(JSON.parse(str(x.fo_info(i))));
-   port.onmessage=()=>{need=Math.min(need+1,40);pump()};postMessage({t:'specs',l})}
+  if(m.t==='init'){port=m.port;const c=load(m.bytes),l=[];for(let i=0;i<c;i++)l.push(JSON.parse(str(x.fo_info(i))));
+   port.onmessage=e=>{if(e.data.length===OUT*2&&pool.length<30)pool.push(e.data);need=Math.min(need+1,40);pump()};postMessage({t:'specs',l})}
   else if(m.t==='morph'){if(!active)return;setup(m);if(!x.fo_morph())postMessage({t:'nomorph'})}
   else if(m.t==='calib'){setup(m);x.fo_build();postMessage({t:'gains',g:[0,1,2,3].map(i=>x.fo_gain(i))})}
-  else if(m.t==='build'){setup(m);x.fo_build();
+  else if(m.t==='build'){if(m.bytes)load(m.bytes);setup(m);const t0=performance.now();if(!m.have)x.fo_build();const ms=performance.now()-t0;h.fill(0);   // have: it was built ahead of time
+   spent=timed=0;
    if(m.warm){const d=m.warm.slice();d[0]=Math.max(d[0],m.v[1]*.8);d[18]=1;x.fo_mic(...m.mic);carry(d,6144)}
-   postMessage({t:'ready'})}
-  else if(m.t==='handoff'){let d=null;if(active){const ok=x.fo_render(N,1,0);d=ok?tel():null;port.postMessage({tail:ok?pcm():new Float32Array(N*2)})}else port.postMessage({tail:new Float32Array(N*2)});
+   postMessage({t:'ready',ms})}
+  else if(m.t==='handoff'){let d=null;if(active){const ok=x.fo_render(N,1,0);d=ok?tel():null;port.postMessage({tail:ok?pcm():new Float32Array(OUT*2)})}else port.postMessage({tail:new Float32Array(OUT*2)});
    active=false;need=0;postMessage({t:'state',d})}
   else if(m.t==='go'){ctl({opts:m.ctl.opts,mic:m.ctl.mic});const d=m.state;
    if(d&&!(d[18]&&d[0]<m.idle*.7))carry(d,0);else if(!m.off)x.fo_start(m.cold);
    ctl({ped:m.ctl.ped,fire:m.ctl.fire});active=true;first=true;pump()}
   else if(m.t==='c'&&x&&active)ctl(m)}}
 class Sink{
- constructor(ports,done){this.p=ports;this.q=[];this.at=0;this.act=0;this.fly=0;this.goal=4;this.ran=false;this.tail=null;this.rec=null;this.done=done;
+ constructor(ports,done){this.p=ports;this.q=[];this.at=0;this.act=0;this.fly=0;this.goal=4;this.ran=false;this.tail=null;this.rec=null;this.done=done;this.free=[];this.l=this.r=0;this.up=1;this.well=0;
   ports.forEach((p,i)=>p.onmessage=e=>{const d=e.data;
    if(d.tail){this.tail=d.tail;this.act=1-i;this.fly=0;this.ask();return}
-   this.fly=Math.max(0,this.fly-1);if(this.tail){for(let k=0;k<d.length;k++)d[k]+=this.tail[k];this.tail=null}this.q.push(d)})}
- ask(){while(this.q.length+this.fly<this.goal){this.fly++;this.p[this.act].postMessage(1)}}
+   this.fly=Math.max(0,this.fly-1);if(this.tail){for(let k=Math.min(d.length,this.tail.length)-1;k>=0;k--)d[k]+=this.tail[k];this.tail=null}this.q.push(d)})}
+ ask(){while(this.q.length+this.fly<this.goal){this.fly++;const f=this.free.pop();f?this.p[this.act].postMessage(f,[f.buffer]):this.p[this.act].postMessage(1)}}
+ // Late sound: the last note fades out, and the next one fades in. A jump to zero would click.
+ rest(L,R,i){this.up=0;L[i]=this.l*=.985;R[i]=this.r*=.985}
  record(on){if(on)this.rec=[];else{const r=this.rec;this.rec=null;this.done(r||[])}}
  pull(L,R){for(let i=0;i<L.length;i++){
    if(!this.q.length){if(this.tail){this.q.push(this.tail);this.tail=null}
-    else{if(this.ran){this.ran=false;this.goal=Math.min(this.goal+2,24)}L[i]=R[i]=0;continue}}
-   const c=this.q[0];if(!this.ran&&this.q.length<Math.min(3,this.goal)&&this.at===0){L[i]=R[i]=0;continue}
-   this.ran=true;L[i]=c[this.at++];R[i]=c[this.at++];
-   if(this.at>=c.length){if(this.rec&&this.rec.length<12000)this.rec.push(c);this.q.shift();this.at=0}}
+    else{if(this.ran){this.ran=false;this.goal=Math.min(this.goal+3,20);this.well=0;this.done({dry:1})}this.rest(L,R,i);continue}}
+   const c=this.q[0];if(!this.ran&&this.q.length<Math.min(6,Math.max(3,this.goal-2))&&this.at===0){this.rest(L,R,i);continue}
+   this.ran=true;if(this.up<1)this.up=Math.min(1,this.up+1/256);this.l=L[i]=c[this.at++]*this.up;this.r=R[i]=c[this.at++]*this.up;
+   if(this.at>=c.length){if(this.rec&&this.rec.length<12000)this.rec.push(c.slice());this.q.shift();if(this.free.length<30)this.free.push(c);this.at=0;if(++this.well>1500&&this.goal>4){this.goal--;this.well=0}}}   // after a calm quarter minute, less delay again
   this.ask()}}
 const blob=s=>URL.createObjectURL(new Blob([s],{type:'text/javascript'}));
 let ctx,vol,sink,W=[],act=0,ready=false,busy=false,again=null,wait=[];
+const full=()=>Uint8Array.from(atob(window.FIRING_ORDER_WASM),c=>c.charCodeAt(0)),BUILD=900;   // ms of building that mean one whole core
 const reply=(w,t)=>new Promise(r=>w.wait={t,r});
 function makeWorkers(){
- const bytes=Uint8Array.from(atob(window.FIRING_ORDER_WASM),c=>c.charCodeAt(0)),url=blob('('+workerMain+')()'),ends=[];
+ const bytes=full(),url=blob('('+workerMain+')()'),ends=[];
  for(let i=0;i<2;i++){const w=new Worker(url),ch=new MessageChannel();ends.push(ch.port1);W.push(w);
-  w.onmessage=e=>{const m=e.data;if(w.wait?.t===m.t){const r=w.wait.r;w.wait=null;r(m)}else if(m.t==='tel'&&i===act)T=m.d;else if(m.t==='fast')say('Too fast for that gear');else if(m.t==='gear')refused(m.r);else if(m.t==='nomorph'&&i===act)rebuild('warm');else if(m.t==='fail')blew()};
+  w.onmessage=e=>{const m=e.data;if(w.wait?.t===m.t){const r=w.wait.r;w.wait=null;r(m)}else if(m.t==='tel'&&i===act)T=m.d;else if(m.t==='fast')say(m.r===4?'Stop first':'Too fast for that gear');else if(m.t==='gear')refused(m.r);else if(m.t==='nomorph'&&i===act)rebuild('warm');else if(m.t==='load'&&i===act)tooSlow(m.v);else if(m.t==='fail')blew()};
   w.onerror=e=>say('The sound engine could not start: '+(e.message||'blocked by this browser'));
   w.postMessage({t:'init',bytes,port:ch.port2},[ch.port2])}
  return ends}
+// Too slow for the full simulation? Then a lighter one takes over: 32 kHz needs a third less work, 24 kHz half.
+const TIERS=[0,32,24],light=[];let tier=0,strain=0,heavy=0,dry=[];
+async function lighter(to){if(to<=tier||to>2||mix.q===1)return false;
+ try{light[to]??=new Uint8Array(await(await fetch(`engine-${TIERS[to]}.wasm`)).arrayBuffer());if(light[to][1]!==0x61)throw 0}catch{light[to]=undefined;return false}
+ tier=to;strain=0;dry=[];return true}
+async function tooSlow(v){if(document.hidden)return;heavy=v;strain=v>.6?strain+1:0;if(strain>1&&await lighter(tier+1))rebuild('warm')}
+async function ranDry(){if(document.hidden||!ready)return;const t=performance.now();dry=dry.filter(x=>t-x<15000);dry.push(t);if(dry.length>3&&await lighter(tier+1))rebuild('warm')}
+const fromSink=d=>d.dry?ranDry():recorded(d);
 async function openAudio(ends){
  try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch{}
  const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC({sampleRate:48000,latencyHint:'interactive'});
- vol=ctx.createGain();vol.gain.value=volume();vol.connect(ctx.destination);{const sp2=ctx.createChannelSplitter(2);vol.connect(sp2);ears=[0,1].map(i=>{const a=ctx.createAnalyser();a.fftSize=2048;sp2.connect(a,i);return a})}ctx.resume();
+ vol=ctx.createGain();vol.gain.value=volume()/2;const soft=ctx.createWaveShaper(),knee=new Float32Array(4097);   // rounds loud bangs off instead of cutting them flat
+ for(let i=0;i<4097;i++){const y=(i/2048-1)*2,a=Math.abs(y);knee[i]=a<=.8?y:Math.sign(y)*(.8+.19*Math.tanh((a-.8)/.19))}
+ soft.curve=knee;vol.connect(soft);soft.connect(ctx.destination);{const sp2=ctx.createChannelSplitter(2);soft.connect(sp2);ears=[0,1].map(i=>{const a=ctx.createAnalyser();a.fftSize=2048;sp2.connect(a,i);return a})}ctx.resume();
  let node;
  try{await ctx.audioWorklet.addModule(blob(Sink+`;registerProcessor('sink',class extends AudioWorkletProcessor{constructor(o){super();this.port.onmessage=e=>{if(e.data.ports)this.s=new Sink(e.data.ports,r=>this.port.postMessage(r));else this.s?.record(e.data.rec)}}process(i,o){const[L,R]=o[0];this.s?.pull(L,R||L);return true}})`));
   node=new AudioWorkletNode(ctx,'sink',{numberOfInputs:0,outputChannelCount:[2]});node.port.postMessage({ports:ends},ends);
-  node.port.onmessage=e=>recorded(e.data);sink={record:on=>node.port.postMessage({rec:on})};sink.kind='worklet'}
- catch(e){node=ctx.createScriptProcessor(1024,0,2);const s=new Sink(ends,recorded);node.onaudioprocess=e=>s.pull(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));sink=s;sink.kind='script';window.__keep=node}
+  node.port.onmessage=e=>fromSink(e.data);sink={record:on=>node.port.postMessage({rec:on})};sink.kind='worklet'}
+ catch(e){node=ctx.createScriptProcessor(1024,0,2);const s=new Sink(ends,fromSink);node.onaudioprocess=e=>s.pull(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));sink=s;sink.kind='script';window.__keep=node}
  node.connect(vol)}
 
 // ---------- state ----------
 let S=[],B=null,T=null,ends,started=false,mode='rev',gasV=0,brakeV=0,clutch=0,holding=false,hist=[],stockNow=false,tab='mods',sayT=0,saved=[],hot=null;
-const mix={mic:0,vol:.8,even:1,blip:1,real:0,stick:0};
+const mix={mic:0,vol:.8,even:1,blip:1,real:0,stick:0,q:0};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const volume=()=>mix.vol*mix.vol*1.6, say=(s,ms=3500)=>{$('say').textContent=s;sayT=performance.now()+ms};
 const sp=()=>S[B.base], cycleOf=s=>s.kind===2?360:s.kind===1?360:720;
@@ -387,12 +405,18 @@ async function rebuild(how){
  if(busy){again=again==='start'?'start':how;return}
  busy=true;
  do{const h=again||how;again=null;const b=stockNow?fresh(B.base):B,nx=ready?1-act:act,w=W[nx],on=!T||T[18]>0||h==='start';
-  let p=reply(w,'ready');w.postMessage({t:'build',...setupOf(b),mic:[mix.mic,mix.even],warm:h==='warm'&&T&&on?T:null});await p;
-  if(again==='start')continue;
+  let p=reply(w,'ready');const swap=(w.tier||0)!==tier,have=!swap&&h==='start'&&w.has===JSON.stringify(setupOf(b));w.tier=tier;w.postMessage({t:'build',bytes:swap?tier?light[tier]:full():undefined,have,...setupOf(b),mic:[mix.mic,mix.even],warm:h==='warm'&&T&&on?T:null});const ms=(await p).ms;
+  if(!ready&&!T&&!mix.q){const need=ms/BUILD;if(need>.45&&await lighter(need>.7?2:1)){again=h;continue}}       // measured before the first sound
+  w.has=null;if(again==='start')continue;
   let st=null;if(ready){p=reply(W[act],'state');W[act].postMessage({t:'handoff'});st=(await p).d}
   act=nx;w.postMessage({t:'go',state:h==='start'?null:st,idle:b.v[1],cold:h==='cold'?1:0,ctl:ctl()});ready=true}
  while(again);
- busy=false}
+ busy=false;if(how==='start'){clearTimeout(aheadT);aheadT=setTimeout(ahead,900)}}
+// Builds the engine you will probably pick next while nothing else is going on, so it is there at once.
+let aheadT,lastStep=1,follow=store.get('fo.next')||{};
+const guess=()=>{const c=Object.entries(follow[S[B.base].name]||{}).sort((a,b)=>b[1]-a[1])[0],o=order(),i=o.indexOf(B.base),k=c&&c[1]>1?S.findIndex(s=>s.name===c[0]):-1;return k>=0?k:o[(i+lastStep+o.length)%o.length]};
+async function ahead(){if(busy||!ready||tier>1||!heavy||heavy>.4||document.hidden)return;busy=true;const s=setupOf(fresh(guess())),w=W[1-act],p=reply(w,'ready'),swap=(w.tier||0)!==tier;w.tier=tier;
+ w.postMessage({t:'build',bytes:swap?tier?light[tier]:full():undefined,...s,mic:[mix.mic,mix.even],warm:null});await p;w.has=JSON.stringify(s);busy=false;if(again){const h=again;again=null;rebuild(h)}}
 let lastGood=null;
 function blew(){ready=false;say('That mix was too wild, going back');if(hist.length)B=JSON.parse(hist.pop());else B=fresh(B.base);ready=true;rebuild('start');render()}
 async function boot(){if(started)return true;if(!S.length)return false;started=true;sayT=0;if(!calm.matches)sweep=performance.now()+1000;openAudio(ends).then(()=>rebuild('start'));return true}
@@ -401,13 +425,13 @@ const snap=()=>{const j=JSON.stringify(B);if(hist.at(-1)!==j){hist.push(j);if(hi
 let calT,turn=0;
 function apply(){if(!started)return;turn++;if(busy||!ready){again=again||'warm';return}
  W[act].postMessage({t:'morph',...setupOf(stockNow?fresh(B.base):B)});clearTimeout(calT);calT=setTimeout(calibrate,250)}
-async function calibrate(){if(busy)return;busy=true;const my=turn,w=W[1-act],p=reply(w,'gains');w.postMessage({t:'calib',...setupOf(stockNow?fresh(B.base):B)});const g=(await p).g;busy=false;
+async function calibrate(){if(busy)return;busy=true;const my=turn,w=W[1-act],p=reply(w,'gains');w.has=null;w.postMessage({t:'calib',...setupOf(stockNow?fresh(B.base):B)});const g=(await p).g;busy=false;
  if(again){const h=again;again=null;rebuild(h)}else if(my===turn)send({gains:g})}
 function touched(){stockNow=false;persist();acts();apply()}
 // A short stab of gas after a change, so you hear it without reaching for the pedal.
 let blipT;
 function blip(){if(!mix.blip||!started||mode!=='rev'||gasV||brakeV||!T||!T[18])return;clearTimeout(blipT);gasV=.8;pedals();blipT=setTimeout(()=>{gasV=0;pedals()},sp().prop?1500:sp().diesel?650:380)}
-function choose(i,b){snap();B=b||fresh(i);stockNow=false;{const u=usedBy(S[B.base].name);if(u.length)say('Used by '+u.join(', '),4500)}if(S[B.base].prop&&mode!=='rev'&&mode!=='demo')setMode('rev');persist();render();if(started){gasV=holding?gasV:0;rebuild('start')}else{boot()}}
+function choose(i,b){snap();if(i!==B.base){const f=follow[S[B.base].name]??={},n=S[i].name;f[n]=(f[n]||0)+1;store.set('fo.next',follow)}B=b||fresh(i);stockNow=false;{const u=usedBy(S[B.base].name);if(u.length)say('Used by '+u.join(', '),4500)}if(S[B.base].prop&&mode!=='rev'&&mode!=='demo')setMode('rev');persist();render();if(started){gasV=holding?gasV:0;rebuild('start')}else{boot()}}
 
 // ---------- gauge ----------
 const CX=100,CY=100,AR=86,A1=2.3,P=(r,a)=>(CX+r*Math.sin(a)).toFixed(1)+' '+(CY-r*Math.cos(a)).toFixed(1), arc=(r,a,b)=>`M${P(r,a)}A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${P(r,b)}`;
@@ -481,7 +505,7 @@ function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1
  if(tab==='fire'&&!calm.matches)$('strip')?.querySelectorAll('circle').forEach((e,i)=>{if(!B.u[i])return;const p=(phase-B.u[i][0]+2*c)%c;e.setAttribute('r',on&&rpm>30&&!B.cut.includes(i)&&p<c/7?17:13)});
  if((frame.n=(frame.n|0)+1)%4)return;
  const own=mode==='paddle'||mode==='manual',g=d[8],up=own&&on&&gasV>.1&&g>0&&g<sp().gears&&rpm>B.v[2]*LO,late=up&&rpm>B.v[2]*HI,down=own&&on&&g>1&&!up&&rpm<B.v[2]*.24&&gasV>.4;
- $('rp').textContent=Math.round(rpm/10)*10;$('gn').textContent=sp().prop?'P':g||'N';$('gof').textContent=sp().prop?'':'of '+sp().gears;$('gr').classList.toggle('on',late);$('gr').classList.toggle('go',up&&!late);if(up&&!wasUp)buzz();wasUp=up;
+ $('rp').textContent=Math.round(rpm/10)*10;$('gn').textContent=sp().prop?'P':g&&g<0?'R':g||'N';$('gof').textContent=sp().prop?'':'of '+sp().gears;$('gr').classList.toggle('on',late);$('gr').classList.toggle('go',up&&!late);if(up&&!wasUp)buzz();wasUp=up;
  numbers(t,d,on);$('spd').textContent=Math.round(d[3]);{const x=Math.round(d[4])+' kW';for(const e of document.querySelectorAll('.sb'))e.textContent=x}$('gr').setAttribute('aria-label','Gear '+(g||'neutral'));
  $('power').classList.toggle('on',!!on);$('power').setAttribute('aria-label',on?'Stop engine':'Start engine');
  if(mode==='manual'&&!dragging&&t>gearT&&lever!==d[8]){lever=d[8];gate()}
@@ -503,7 +527,7 @@ const view={
  engine:()=>rowsOf('engine'),
  pipes:()=>'<svg id="pipes" role="img" aria-label="Shape of the exhaust"></svg>'+rowsOf('pipes'),
  boost(){const t=B.v[16];return opt('Type',seg('blown',['None','Turbo','Blower'],t))+(t===1?opt('Lift-off',seg('bov',['Nothing','Blow-off','Flutter'],B.v[20])):'')+(t?rowsOf('boost'):'<p class="note">Add a turbo for whistle and whoosh, or a blower for whine.</p>')},
- mix:()=>opt('Listen',seg('mic',['Outside','Engine','Cabin'],mix.mic))+rowsOf('mix',knob('vol','Volume',mix.vol,.8,pct(mix.vol),false))+opt('Loudness',seg('even',['Natural','Evened out'],mix.even))+opt('Auto rev',seg('blip',['Off','After changes'],mix.blip))+opt('Stalling',seg('real',['Off','On'],mix.real))+opt('Start',`<div class="seg"><button data-cold>Cold start</button></div>`)+'<p class="note">Drag a bar to change it, double-tap to put it back. Simulated live by <a href="https://github.com/Meenic/firing-order" target="_blank" rel="noopener">Firing Order</a> by Meenic, MIT licence.</p>'};
+ mix:()=>opt('Listen',seg('mic',['Outside','Engine','Cabin'],mix.mic))+rowsOf('mix',knob('vol','Volume',mix.vol,.8,pct(mix.vol),false))+opt('Loudness',seg('even',['Natural','Evened out'],mix.even))+opt('Auto rev',seg('blip',['Off','After changes'],mix.blip))+opt('Stalling',seg('real',['Off','On'],mix.real))+opt('Sound detail',seg('q',['Auto','Full'],mix.q))+opt('Start',`<div class="seg"><button data-cold>Cold start</button></div>`)+'<p class="note">Drag a bar to change it, double-tap to put it back. Simulated live by <a href="https://github.com/Meenic/firing-order" target="_blank" rel="noopener">Firing Order</a> by Meenic, MIT licence.</p>'};
 function acts(){const c=changed();$('undo').disabled=!hist.length;$('ab').disabled=!c&&!stockNow;$('ab').setAttribute('aria-pressed',stockNow);const r=$('panel').querySelector('[data-reset]');if(r)r.disabled=!c}
 function panel(){$('tabs').innerHTML=TABS.map(t=>`<button role="tab" data-t="${t[0]}" aria-selected="${t[0]===tab}">${t[1]}</button>`).join('');$('panel').innerHTML=view[tab]();art();acts()}
 function art(){block();const s=$('strip');if(s){const w=s.clientWidth||340,c=cycleOf(sp()),X=d=>16+(w-32)*d/c,bk=[...new Set(B.u.map(u=>u[1]))].sort((a,b)=>a-b),two=bk.length===2;
@@ -532,11 +556,12 @@ $('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if('cold'in d){if(started){if(mode==='demo')setMode('rev');send({cold:1})}else boot()}
  else{const s=b.closest('[data-seg]')?.dataset.seg,i=+d.i;if(!s)return;
   if(s==='blip'||s==='real'){mix[s]=i;persist();panel();if(s==='blip')blip();else{send({opts:ctl().opts});say(i?'Manual can stall now':'It will not stall')}return}
+  if(s==='q'){mix.q=i;strain=0;dry=[];if(i&&tier){tier=0;if(ready)rebuild('warm')}persist();panel();say(i?'Full detail, may stutter on a slow phone':'Goes lighter if your phone needs it');return}
   if(s==='mic'||s==='even'){mix[s]=i;send({mic:[mix.mic,mix.even]});persist();panel();return}
   snap();B.v[K[s]]=i;if(s==='blown'&&i&&B.v[17]<.1)B.v[17]=i===1?1.2:.7;panel();touched();blip()}});
 // Bars: drag sideways. A double tap goes back to stock.
 function turnTo(w,p,done){p=clamp(p,0,1);const k=w.dataset.k;let out,ch=false;
- if(k==='vol'){mix.vol=p;out=pct(p);if(vol)vol.gain.setTargetAtTime(volume(),ctx.currentTime,.02);persist()}
+ if(k==='vol'){mix.vol=p;out=pct(p);if(vol)vol.gain.setTargetAtTime(volume()/2,ctx.currentTime,.02);persist()}
  else{const s=slot(k),i=K[k],st=fresh(B.base).v[i],ps=toPos(s,st);let v=toVal(s,p);if(Math.abs(p-ps)<.015){v=st;p=clamp(ps,0,1)}if(near(v,B.v[i])&&!done)return;B.v[i]=v;out=s[7](v);ch=!near(v,st);if(i===2)dial();if(s[1]==='pipes')art();touched();say(s[2]+': '+out+(s[3]?'. '+s[3]:''))}
  w.style.setProperty('--p',p.toFixed(3));w.classList.toggle('ch',ch);w.querySelector('output').textContent=out;w.setAttribute('aria-valuenow',Math.round(p*100));w.setAttribute('aria-valuetext',out)}
 const posOf=w=>w.dataset.k==='vol'?mix.vol:clamp(toPos(slot(w.dataset.k),B.v[K[w.dataset.k]]),0,1), homeOf=w=>+w.style.getPropertyValue('--s');
@@ -604,7 +629,7 @@ const shift=d=>{if(sp().prop)return;boot();if(mode==='manual'){if(!mix.stick&&d<
  el.addEventListener('contextmenu',e=>e.preventDefault())}
 for(const[i,d]of[['up',1],['down',-1]]){$(i).addEventListener('pointerdown',e=>{e.preventDefault();shift(d)});$(i).addEventListener('click',e=>{if(!e.detail)shift(d)})}
 $('power').onclick=()=>{if(!started){boot();return}ctx?.resume();send({power:1});buzz();if(T&&!T[18]&&!calm.matches)sweep=performance.now()+1000};
-const step=d=>{const o=order(),i=o.indexOf(B.base);choose(o[(i+d+o.length)%o.length])};
+const step=d=>{lastStep=d;const o=order(),i=o.indexOf(B.base);choose(o[(i+d+o.length)%o.length])};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 const keys=new Set();
 addEventListener('keydown',e=>{if(!B||$('dlg').open||e.ctrlKey||e.metaKey||e.altKey||/text|search/.test(e.target.type))return;const k=e.key.toLowerCase();const onBtn=e.target.closest?.('button,input,.kn');
@@ -671,8 +696,8 @@ ends=makeWorkers();
 Promise.all(W.map(w=>reply(w,'specs'))).then(([m])=>{S=m.l;
  saved=(store.get('fo.saved')||[]).map(s=>({name:String(s.name),b:clean(s.b)})).filter(s=>s.b);
  const l=store.get('fo.last');let b=null;try{b=l?.b&&S[l.b.base]?clean({...pack(l.b)}):null}catch{}
- if(l?.mix)for(const k in mix)if(isFinite(l.mix[k]))mix[k]=clamp(+l.mix[k],0,k==='mic'?2:1);
+ if(l?.mix)for(const k in mix)if(isFinite(l.mix[k]))mix[k]=clamp(+l.mix[k],0,k==='mic'||k==='q'?2:1);
  B=b||fresh(0);$('power').disabled=false;render();say('Press start, then the gas',1e9);requestAnimationFrame(frame)});
-window.__fo=()=>({wav,zipped,T,act,busy,ready,mode,kind:sink?.kind,ctx:ctx?.state,B});
+window.__fo=()=>({tier,wav,zipped,T,act,busy,ready,mode,kind:sink?.kind,ctx:ctx?.state,B});
 }
 </script></body></html>

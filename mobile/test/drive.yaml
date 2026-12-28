@@ -30,6 +30,13 @@ appId: com.kasutu.revstudio
 - tapOn: { text: 'Next engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertVisible: 'Stop engine'
+- tapOn: { text: 'Use a joystick', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'H-gate', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- takeScreenshot: 8-joystick
+- tapOn: { text: 'Drag strip', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 9-drag
+- tapOn: { text: 'Leave the drag strip', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - tapOn: { text: '.*All engines', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd
 - takeScreenshot: 7-engines

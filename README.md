@@ -25,7 +25,7 @@ Railway runs `npm start` by itself. No variables are needed.
 - `engine/cars.hpp`: the added Nissan and Toyota engines
 - `engine/firing-order.cpp`: the simulator, unmodified
 
-After changing anything in `engine/`, run `engine/build.sh` to rebuild `public/engine.js`. It needs
+After changing anything in `engine/`, run `engine/build.sh` to rebuild `public/engine.js` and the two lighter engines for slow devices. It needs
 [Emscripten](https://emscripten.org).
 
 ## Phone app

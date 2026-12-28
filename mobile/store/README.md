@@ -38,9 +38,10 @@ EAS asks to create the signing keys the first time: say yes. Google wants the ve
 > recorded, so it answers your thumb.
 >
 > - A 2JZ that flutters when you let off, screaming V10s, V8s, rotaries, bikes, a truck and a fighter plane
-> - Just rev it, or drive: automatic, paddles, sequential stick, or clutch and H-pattern
+> - Just rev it, or drive: automatic, paddles, sequential stick, or clutch and H-pattern. Use pedals or a one-thumb joystick
+> - Practise your launch on the drag strip: starting lights, reaction time, split times, any distance you like
 > - A real dash: speed, revs, boost, shift lights, firing order, 0 to 100 times
-> - Tune it live: straight pipes, turbos, blowers, lumpy cams, up to 16 cylinders in any firing order
+> - Tune it live: straight pipes, turbos, blowers, lumpy cams, up to 16 cylinders in any firing order, 1 to 10 gears
 > - Save your builds, share them as a code, record the sound
 >
 > No ads, no accounts, no tracking. Works offline.

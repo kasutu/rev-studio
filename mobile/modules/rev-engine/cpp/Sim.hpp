@@ -6,6 +6,7 @@ struct Sim {
     const char* (*info)(int);
     void (*base)(int);
     void (*set)(int, double);
+    void (*extra)(int, double);
     void (*cyl)(double, int, double, int);
     int (*morph)();
     void (*build)();
@@ -19,6 +20,7 @@ struct Sim {
     int (*shift)(int);
     int (*gear)(int, int);
     void (*neutral)();
+    void (*race)(double, int);
     void (*fire)(int, int);
     void (*mic)(int, double);
     void (*carry)(int);
@@ -27,4 +29,4 @@ struct Sim {
     int (*render)(int, double, double);
 };
 extern const Sim simA, simB;
-constexpr int TEL = 33;
+constexpr int TEL = 43, EXTRAS = 33;

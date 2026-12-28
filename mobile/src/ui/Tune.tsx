@@ -29,7 +29,17 @@ function SliderBar({ s }: { s: Slider }) {
   return <Bar name={s.name} at={clamp(toPos(s, v), 0, 1)} home={studio.stockPos(s)} text={s.show(v)} changed={!near(v, fresh(base).v[K[s.key]])} onSlide={(p, f) => studio.slide(s, p, f)} onDone={studio.slideDone} onHome={() => studio.sliderHome(s)} />;
 }
 const Wrap = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 }}>{children}</View>;
-const Bars = ({ tab }: { tab: string }) => <>{SLIDERS.filter(s => s.tab === tab).map(s => <SliderBar key={s.key} s={s} />)}</>;
+function Count({ s }: { s: Slider }) {
+  const c = useColors(), v = useStudio(x => x.b.v[K[s.key]]), base = useStudio(x => x.b.base), to = (d: number) => studio.nudge(s, d);
+  return <View style={{ width: '49%', height: 46, borderRadius: 12, backgroundColor: c.s1, flexDirection: 'row', alignItems: 'center' }}>
+    <Button label={'Fewer: ' + s.name} text="−" size={22} off={v <= s.min} onPress={() => to(-1)} style={{ width: 40, backgroundColor: 'transparent' }} /><View style={{ flex: 1, alignItems: 'center' }}><Txt size={14} numberOfLines={1} color={near(v, fresh(base).v[K[s.key]]) ? c.ink : c.hot}>{s.show(v)} {s.name.toLowerCase()}</Txt></View><Button label={'More: ' + s.name} text="+" size={22} off={v >= s.max} onPress={() => to(1)} style={{ width: 40, backgroundColor: 'transparent' }} /></View>;
+}
+const Bars = ({ tab, more = false }: { tab: string; more?: boolean }) => { const b = useStudio(s => s.b); return <>{SLIDERS.filter(s => s.tab === tab && !s.more === !more && (!s.when || s.when(b))).map(s => s.whole ? <Count key={s.key} s={s} /> : <SliderBar key={s.key} s={s} />)}</>; };
+/** The finer points of a tab, out of the way until asked for. */
+function More({ tab }: { tab: string }) {
+  const [open, set] = useState(false);
+  return open ? <Wrap><Bars tab={tab} more /></Wrap> : <Button label="More settings" line onPress={() => set(true)} style={{ minHeight: 46 }} />;
+}
 const Option = ({ name, children }: { name: string; children: React.ReactNode }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Txt style={{ width: 78 }}>{name}</Txt>{children}</View>;
 const Note = ({ children }: { children: string }) => { const c = useColors(); return <Txt medium color={c.dim} style={{ lineHeight: 20, marginHorizontal: 2 }}>{children}</Txt>; };
 
@@ -67,13 +77,27 @@ function BoostTab() {
   const type = useStudio(s => s.b.v[K.blown]), valve = useStudio(s => s.b.v[K.bov]);
   return <><Option name="Type"><Choice label="Type" options={['None', 'Turbo', 'Blower']} value={type} onPick={i => studio.setKind('blown', i)} /></Option>
     {type === 1 && <Option name="Lift-off"><Choice label="Lift-off" options={['Nothing', 'Blow-off', 'Flutter']} value={valve} onPick={i => studio.setKind('bov', i)} /></Option>}
-    {type ? <Wrap><Bars tab="boost" /></Wrap> : <Note>Add a turbo for whistle and whoosh, or a blower for whine.</Note>}</>;
+    {type ? <><Wrap><Bars tab="boost" /></Wrap><More tab="boost" /></> : <Note>Add a turbo for whistle and whoosh, or a blower for whine.</Note>}</>;
+}
+type Mix = ReturnType<typeof now>['mix'];
+const useMix = () => {
+  const mix = useStudio(s => s.mix);
+  return {
+    mix, pick: (name: string, key: keyof Mix, options: string[]) => <Option name={name}><Choice label={name} options={options} value={mix[key]} onPick={i => studio.setMix(key, i)} /></Option>,
+    bar: (name: string, key: keyof Mix, min: number, max: number, home: number, show: (x: number) => string) => <Bar name={name} at={clamp((mix[key] - min) / (max - min), 0, 1)} home={(home - min) / (max - min)} text={show(mix[key])} changed={!near(mix[key], home)} onSlide={p => studio.setMix(key, min + (max - min) * clamp(p, 0, 1))} onDone={() => {}} onHome={() => studio.setMix(key, home)} />,
+  };
+};
+const pct = (x: number) => Math.round(x * 100) + '%';
+function DriveTab() {
+  const { pick, bar } = useMix();
+  return <><Wrap><Bars tab="drive" />{bar('Shift light', 'lo', .5, .98, .88, pct)}{bar('Shift now', 'hi', .6, 1, .97, pct)}{bar('Clutch let-out', 'let', .05, 1.5, .3, x => x.toFixed(2) + ' s')}</Wrap>
+    {pick('Controls', 'joy', ['Pedals', 'Joystick'])}{pick('Traction', 'tc', ['No help', 'Control on'])}{pick('Stalling', 'real', ['Off', 'On'])}</>;
 }
 function MixTab() {
-  const mix = useStudio(s => s.mix), pick = (name: string, key: 'mic' | 'even' | 'blip' | 'real', options: string[]) => <Option name={name}><Choice label={name} options={options} value={mix[key]} onPick={i => studio.setMix(key, i)} /></Option>;
+  const { mix, pick } = useMix();
   return <>{pick('Listen', 'mic', ['Outside', 'Engine', 'Cabin'])}
     <Wrap><Bar name="Volume" at={mix.vol} home={.8} text={Math.round(mix.vol * 100) + '%'} changed={false} onSlide={p => studio.setMix('vol', clamp(p, 0, 1))} onDone={() => {}} onHome={() => studio.setMix('vol', .8)} /><Bars tab="mix" /></Wrap>
-    {pick('Loudness', 'even', ['Natural', 'Evened out'])}{pick('Auto rev', 'blip', ['Off', 'After changes'])}{pick('Stalling', 'real', ['Off', 'On'])}
+    {pick('Loudness', 'even', ['Natural', 'Evened out'])}{pick('Auto rev', 'blip', ['Off', 'After changes'])}<More tab="mix" />
     <Wrap><Button label="Cold start" onPress={studio.coldStart} style={{ width: '49%' }} /><Button label="About" onPress={() => studio.open('about')} style={{ width: '49%' }} /></Wrap>
     <Note>Drag a bar to change it, double-tap to put it back.</Note></>;
 }
@@ -82,8 +106,8 @@ export function Tune() {
   const c = useColors(), tab = useStudio(s => s.tab), list = useRef<ScrollViewInstance>(null);
   useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [tab]);
   return <View style={{ flex: 1, minHeight: 0 }}>
-    <View style={{ flexDirection: 'row' }} accessibilityRole="tablist">{TABS.map(([k, name]) => <Button key={k} role="tab" label={name} on={false} onPress={() => studio.setTab(k)} style={{ flexGrow: 1, minHeight: 42, borderRadius: 0, backgroundColor: 'transparent', borderBottomWidth: 2, borderColor: tab === k ? c.hot : 'transparent' }}><Txt color={tab === k ? c.ink : c.dim}>{name}</Txt></Button>)}</View>
+    <View style={{ flexDirection: 'row' }} accessibilityRole="tablist">{TABS.map(([k, name]) => <Button key={k} role="tab" label={name} on={false} onPress={() => studio.setTab(k)} style={{ flexGrow: 1, minHeight: 42, borderRadius: 0, paddingHorizontal: 1, backgroundColor: 'transparent', borderBottomWidth: 2, borderColor: tab === k ? c.hot : 'transparent' }}><Txt size={14} maxFontSizeMultiplier={1.05} numberOfLines={1} color={tab === k ? c.ink : c.dim} style={{ letterSpacing: -.2 }}>{name}</Txt></Button>)}</View>
     <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 8, gap: 6 }} showsVerticalScrollIndicator={false}>
-      {tab === 'mods' ? <Mods /> : tab === 'fire' ? <Cylinders /> : tab === 'boost' ? <BoostTab /> : tab === 'mix' ? <MixTab /> : <Wrap><Bars tab={tab} /></Wrap>}
+      {tab === 'mods' ? <Mods /> : tab === 'fire' ? <Cylinders /> : tab === 'boost' ? <BoostTab /> : tab === 'mix' ? <MixTab /> : tab === 'drive' ? <DriveTab /> : <><Wrap><Bars tab={tab} /></Wrap><More key={tab} tab={tab} /></>}
     </ScrollView></View>;
 }

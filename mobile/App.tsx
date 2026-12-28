@@ -7,9 +7,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform, Settings, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { boot, open, pickMode, toggleTune, useStudio } from './src/studio';
+import { boot, open, openStrip, pickMode, setMix, toggleTune, useStudio } from './src/studio';
 import { Cluster, FiringOrder, Meter, Modes, Numbers, ShiftLights, Tools, Top } from './src/ui/Dash';
 import { Dock } from './src/ui/Dock';
+import { Slip, StripBar, Track, Tree } from './src/ui/Drag';
 import { useColors } from './src/ui/kit';
 import { Sheets } from './src/ui/Sheets';
 import { Tune } from './src/ui/Tune';
@@ -19,13 +20,19 @@ const started = boot();
 const Awake = () => { useKeepAwake(); return null; };
 
 function Studio() {
-  const c = useColors(), pad = useSafeAreaInsets(), { width, height } = useWindowDimensions(), tune = useStudio(s => s.tune), on = useStudio(s => s.on), man = useStudio(s => s.mode === 'manual' || s.mode === 'paddle');
+  const c = useColors(), pad = useSafeAreaInsets(), { width, height } = useWindowDimensions(), tune = useStudio(s => s.tune), on = useStudio(s => s.on), man = useStudio(s => s.mode === 'manual' || s.mode === 'paddle' || (s.mix.joy === 1 && s.mode === 'auto')), drag = useStudio(s => s.drag);
   const h = height - pad.top - pad.bottom, side = width > height, short = h < 700;
   const edge = { paddingTop: pad.top + (side ? 6 : 4), paddingBottom: Math.max(pad.bottom, 10), paddingLeft: Math.max(pad.left, 12), paddingRight: Math.max(pad.right, 12) };
-  const bar = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Meter tight={tune} /><Tools tune={tune} /></View>;
+  const bar = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Meter tight={tune || (!side && width < 400)} /><Tools tune={tune} /></View>;
   return <View style={{ flex: 1, backgroundColor: c.bg, ...edge }}>
     <StatusBar style="auto" hidden={side} />{on && <Awake />}
-    {side ? <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
+    {drag ? side ? <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}><Tree wide />
+      <View style={{ flex: 1.2, gap: 6 }}><Top short /><ShiftLights /><View style={{ flex: 1, justifyContent: 'center' }}><Cluster flat /></View><Track /><Slip /><StripBar /><Modes /></View>
+      <View style={{ flex: 1 }}><Dock /></View></View>
+      : <View style={{ flex: 1, gap: short ? 6 : 8 }}><Top short={short} /><ShiftLights />
+        <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 10 }}><Tree /><View style={{ flex: 1 }}><Cluster /></View></View>
+        <Track /><Slip /><StripBar /><Modes /><Dock height={Math.min(230, Math.max(150, h * .25))} /></View>
+      : side ? <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
       <View style={{ flex: 1.35, gap: 6 }}><Top short /><ShiftLights /><View style={{ flex: 1, justifyContent: 'center' }}><Cluster flat /></View>{h > 330 && <Numbers />}{bar}<Modes /></View>
       <View style={{ flex: 1, gap: 8 }}>{tune && <Tune />}<Dock height={tune ? 116 : undefined} /></View></View>
       : <View style={{ flex: 1, gap: short ? 6 : 8 }}>
@@ -39,11 +46,11 @@ function Studio() {
 export default function App() {
   const [fonts, failed] = useFonts({ Saira_500Medium, Saira_600SemiBold }), loaded = useStudio(s => s.loaded), ok = loaded && (fonts || !!failed);
   useEffect(() => { if (ok) SplashScreen.hideAsync().catch(() => {}); }, [ok]);
-  // For the automated check: `simctl launch <device> com.kasutu.revstudio -revShow drive` (or tune, engines) goes there by itself.
+  // For the automated check: `simctl launch <device> com.kasutu.revstudio -revShow drive` (or tune, engines, drag, joy) goes there by itself.
   useEffect(() => {
     const show = ok && Platform.OS === 'ios' && Settings.get('revShow');
     if (!show) return;
-    const t = setTimeout(() => { pickMode('demo'); if (show === 'tune') toggleTune(); if (show === 'engines') open('engines'); }, 1000);
+    const t = setTimeout(() => { if (show === 'drag') { openStrip(); return; } if (show === 'joy') { setMix('joy', 1); pickMode('manual', 1); return; } setMix('joy', 0); pickMode('demo'); if (show === 'tune') toggleTune(); if (show === 'engines') open('engines'); }, 1000);
     return () => clearTimeout(t);
   }, [ok]);
   useEffect(() => { started.catch(e => console.error('Rev Studio could not start', e)); }, []);

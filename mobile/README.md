@@ -19,6 +19,7 @@ With Android Studio or Xcode installed, `npm run android` and `npm run ios` buil
 
 - `App.tsx`: the layout, upright and sideways
 - `src/ui`: gauges, pedals and shifters, tuning, sheets
+- `src/ui/Drag.tsx`: the drag strip. The race itself is timed in `../engine/bridge.cpp`
 - `src/studio.ts`: what the controls do, and every number on the dash
 - `src/engine.ts`: mods, sliders, firing orders, sound codes
 - `src/names.ts`: engine names in the app. `REAL_NAMES` switches to the web studio's names

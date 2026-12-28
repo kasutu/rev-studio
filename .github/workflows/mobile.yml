@@ -47,7 +47,7 @@ jobs:
           xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b
           xcrun simctl install $UDID ios/build/Build/Products/Release-iphonesimulator/*.app
           mkdir -p shots
-          for show in none drive tune engines; do
+          for show in none drive tune engines drag joy; do
             PID=$(xcrun simctl launch --terminate-running-process $UDID com.kasutu.revstudio $([ $show = none ] || echo -revShow $show) | awk '{print $NF}')
             sleep 25
             if [ $show = none ]; then ps -o %cpu,rss,etime -p $PID; fi

@@ -8,6 +8,7 @@ import { badgeOf, GROUPS, nameOf } from '../names';
 import * as studio from '../studio';
 import { now, useStudio } from '../studio';
 import { Badge } from './Dash';
+import { DistanceBody } from './Drag';
 import { Button, Icon, Txt, useColors } from './kit';
 
 const close = () => studio.open(null);
@@ -74,5 +75,5 @@ function About() {
 }
 export function Sheets() {
   const s = useStudio(x => x.sheet);
-  return s === 'engines' ? <Engines /> : s === 'save' ? <Save /> : s === 'about' ? <About /> : s ? <Recording {...s} /> : null;
+  return s === 'engines' ? <Engines /> : s === 'save' ? <Save /> : s === 'about' ? <About /> : s === 'distance' ? <Frame title="Distance and lights"><ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}><DistanceBody /></ScrollView></Frame> : s ? <Recording {...s} /> : null;
 }

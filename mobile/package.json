@@ -34,7 +34,7 @@
     "web": "mkdir -p public && cp node_modules/canvaskit-wasm/bin/full/canvaskit.wasm public/ && expo start --web",
     "typecheck": "tsc --noEmit",
     "sync-engine": "scripts/sync-engine.sh",
-    "test:core": "cd modules/rev-engine && g++ -std=c++20 -O2 -pthread test/core.cpp cpp/*.cpp -o /tmp/rev-core && /tmp/rev-core && /tmp/rev-core threads"
+    "test:core": "cd modules/rev-engine && g++ -std=c++20 -O2 -pthread test/core.cpp cpp/*.cpp -o /tmp/rev-core && (for i in 0 1 2 3 4 5; do /tmp/rev-core x$i || touch /tmp/rev-core.bad & done; wait; ! rm /tmp/rev-core.bad 2>/dev/null) && /tmp/rev-core && /tmp/rev-core threads"
   },
   "private": true,
   "license": "MIT"

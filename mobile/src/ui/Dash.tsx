@@ -35,10 +35,10 @@ export function ShiftLights() {
 }
 
 const nice = (list: number[], ok: (k: number) => boolean, or: number) => list.find(ok) ?? or;
-function rpmFace(b: Build): [Face, string] {
+function rpmFace(b: Build, lo: number, hi: number): [Face, string] {
   const red = b.v[K.redline], top = red * 1.1, st = nice([250, 500, 1000, 2000, 4000], k => top / k <= 9, 5000), marks: Mark[] = [];
   for (let i = 0; i * st / 2 <= top; i++) { const v = i * st / 2, big = i % 2 === 0; marks.push({ at: v / top, big, hot: v >= red, text: big ? String(st >= 1000 ? v / 1000 : v / 100) : undefined }); }
-  return [{ marks, red: red / top, green: S[b.base].prop ? undefined : [red * .88 / top, red * .97 / top] }, st >= 1000 ? '× 1000' : '× 100'];
+  return [{ marks, red: red / top, green: S[b.base].prop ? undefined : [red * lo / top, red * Math.max(lo + .01, hi) / top] }, st >= 1000 ? '× 1000' : '× 100'];
 }
 function speedFace(top: number): Face {
   const st = nice([10, 20, 40, 50, 60], k => top / k <= 6.6, 60), marks: Mark[] = [];
@@ -49,12 +49,12 @@ function boostFace(set: number, top: number): Face {
   const marks: Mark[] = []; for (let v = -1; v <= top + .01; v += .5) marks.push({ at: studio.barPos(v, top), big: v % 1 === 0, hot: v > set + .01 });
   return { marks, red: studio.barPos(set * 1.06, top), zero: studio.barPos(0, top) };
 }
-function Rpm({ size, small }: { size: number; small?: boolean }) { const b = useStudio(s => s.b), v = useStudio(s => s.rpm), kw = useStudio(s => s.kw), [face, foot] = useMemo(() => rpmFace(b), [b.base, b.v[K.redline]]); return <Gauge label="Rev counter" size={size} small={small} face={face} at={live.rpm} hot={live.hot} value={String(v)} unit="rpm" extra={kw + ' kW'} foot={foot} />; }
+function Rpm({ size, small }: { size: number; small?: boolean }) { const b = useStudio(s => s.b), v = useStudio(s => s.rpm), kw = useStudio(s => s.kw), lo = useStudio(s => s.mix.lo), hi = useStudio(s => s.mix.hi), [face, foot] = useMemo(() => rpmFace(b, lo, hi), [b.base, b.v[K.redline], lo, hi]); return <Gauge label="Rev counter" size={size} small={small} face={face} at={live.rpm} hot={live.hot} value={String(v)} unit="rpm" extra={kw + ' kW'} foot={foot} />; }
 function Speed({ size, small }: { size: number; small?: boolean }) { const b = useStudio(s => s.b), v = useStudio(s => s.kmh), kw = useStudio(s => s.kw), top = studio.dialOf(b).vTop, face = useMemo(() => speedFace(top), [top]); return <Gauge label="Speedometer" size={size} small={small} face={face} at={live.speed} value={String(v)} unit="km/h" extra={kw + ' kW'} />; }
 function Boost({ size }: { size: number }) { const set = useStudio(s => s.b.v[K.boost]), v = useStudio(s => s.bar), top = studio.dialOf(now().b).barTop, face = useMemo(() => boostFace(set, top), [set, top]); return <Gauge label="Boost" size={size} small face={face} at={live.boost} value={v} unit="bar" />; }
 function Gear({ size, row, style }: { size: number; row?: boolean; style?: object }) {
-  const c = useColors(), g = useStudio(s => s.gear), tone = useStudio(s => s.gearTone), n = useStudio(s => S[s.b.base].gears), ink = tone === 'go' ? c.ongo : tone === 'hot' ? c.onhot : c.ink;
-  return <View accessible accessibilityLabel={'Gear ' + (g === 'N' ? 'neutral' : g)} style={[{ backgroundColor: tone === 'go' ? c.go : tone === 'hot' ? c.hot : c.s1, borderRadius: 20, alignItems: 'center', justifyContent: 'center', flexDirection: row ? 'row' : 'column', gap: row ? 9 : 0 }, style]}>
+  const c = useColors(), g = useStudio(s => s.gear), tone = useStudio(s => s.gearTone), n = useStudio(studio.gearsOf), ink = tone === 'go' ? c.ongo : tone === 'hot' ? c.onhot : c.ink;
+  return <View accessible accessibilityLabel={'Gear ' + (g === 'N' ? 'neutral' : g === 'R' ? 'reverse' : g)} style={[{ backgroundColor: tone === 'go' ? c.go : tone === 'hot' ? c.hot : c.s1, borderRadius: 20, alignItems: 'center', justifyContent: 'center', flexDirection: row ? 'row' : 'column', gap: row ? 9 : 0 }, style]}>
     <Txt allowFontScaling={false} size={size} color={ink} style={{ lineHeight: size * 1.02 }}>{g}</Txt>{g !== 'P' && <Txt allowFontScaling={false} medium size={14} color={tone ? ink : c.dim}>of {n}</Txt>}
   </View>;
 }
@@ -84,14 +84,14 @@ export function FiringOrder() {
   </View>;
 }
 
-const Cell = memo(function Cell({ t, wide }: { t: studio.Tile; wide: boolean }) {
+export const Cell = memo(function Cell({ t, width, faint }: { t: studio.Tile; width: `${number}%`; faint?: string }) {
   const c = useColors(), ink = t.tone === 'go' ? c.ongo : t.tone === 'hot' ? c.onhot : null;
-  return <View style={{ width: wide ? '7.6%' : '16%', height: 36, borderRadius: 9, backgroundColor: t.tone === 'go' ? c.go : t.tone === 'hot' ? c.hot : c.s1, alignItems: 'center', justifyContent: 'center' }}>
-    <Txt allowFontScaling={false} size={16} color={ink ?? c.ink} style={{ lineHeight: 17 }}>{t.v}</Txt><Txt allowFontScaling={false} medium size={12.5} numberOfLines={1} color={ink ?? c.dim} style={{ lineHeight: 15, letterSpacing: -.2 }}>{t.n}</Txt></View>;
+  return <View style={{ width, height: 36, borderRadius: 9, backgroundColor: t.tone === 'go' ? c.go : t.tone === 'hot' ? c.hot : c.s1, alignItems: 'center', justifyContent: 'center' }}>
+    <Txt allowFontScaling={false} size={16} color={ink ?? faint ?? c.ink} style={{ lineHeight: 17 }}>{t.v}</Txt><Txt allowFontScaling={false} medium size={12.5} numberOfLines={1} color={ink ?? c.dim} style={{ lineHeight: 15, letterSpacing: -.2 }}>{t.n}</Txt></View>;
 });
 export function Numbers({ wide = false }: { wide?: boolean }) {
   const tiles = useStudio(s => s.tiles);
-  return <Pressable onPress={studio.clearPeaks} accessibilityRole="button" accessibilityLabel="Live numbers. Tap to clear the peaks" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 4 }}>{tiles.map((t, i) => <Cell key={i} t={t} wide={wide} />)}</Pressable>;
+  return <Pressable onPress={studio.clearPeaks} accessibilityRole="button" accessibilityLabel="Live numbers. Tap to clear the peaks" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 4 }}>{tiles.map((t, i) => <Cell key={i} t={t} width={wide ? '7.6%' : '16%'} />)}</Pressable>;
 }
 
 const N = 32;
@@ -113,16 +113,19 @@ export function Meter({ tight }: { tight?: boolean }) {
 
 const MODES: [string, studio.Mode, number?][] = [['Rev', 'rev'], ['Auto', 'auto'], ['Paddle', 'paddle'], ['Seq', 'manual', 0], ['H-gate', 'manual', 1], ['Demo', 'demo']];
 export function Modes() {
-  const c = useColors(), on = useStudio(s => s.on), mode = useStudio(s => s.mode), stick = useStudio(s => s.mix.stick), prop = useStudio(s => !!S[s.b.base].prop);
+  const c = useColors(), on = useStudio(s => s.on), mode = useStudio(s => s.mode), stick = useStudio(s => s.mix.stick), prop = useStudio(s => !!S[s.b.base].prop), drag = useStudio(s => s.drag), list = drag ? MODES.filter(m => studio.drives(m[1])) : MODES;
   return <View style={{ flexDirection: 'row', gap: 8 }}>
     <Button label={on ? 'Stop engine' : 'Start engine'} onPress={studio.power} style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: on ? c.s1 : c.hot }}><Icon name="power" color={on ? c.hot : c.onhot} /></Button>
-    <Choice label="Driving mode" options={MODES.map(m => m[0])} value={MODES.findIndex(m => m[1] === mode && (m[2] === undefined || m[2] === stick))} onPick={i => studio.pickMode(MODES[i][1], MODES[i][2])} off={i => prop && i > 0 && i < 5} />
+    <Choice label="Driving mode" options={list.map(m => m[0])} value={list.findIndex(m => m[1] === mode && (m[2] === undefined || m[2] === stick))} onPick={i => studio.pickMode(list[i][1], list[i][2])} off={i => prop && studio.drives(list[i][1])} />
   </View>;
 }
 
 export function Tools({ tune }: { tune: boolean }) {
-  const c = useColors(), stock = useStudio(s => s.stock), show = useStudio(s => s.showStock), canUndo = useStudio(s => s.canUndo), rec = useStudio(s => s.recording), b = { width: 44, height: 44, backgroundColor: 'transparent' } as const;
-  if (!tune) return <Button label="Tune the engine" onPress={studio.toggleTune} style={{ flexDirection: 'row', gap: 7, paddingHorizontal: 14 }}><Icon name="tune" color={c.ink} /><Txt>Tune</Txt></Button>;
+  const c = useColors(), stock = useStudio(s => s.stock), show = useStudio(s => s.showStock), canUndo = useStudio(s => s.canUndo), rec = useStudio(s => s.recording), joy = useStudio(s => s.mix.joy === 1), prop = useStudio(s => !!S[s.b.base].prop), b = { width: 44, height: 44, backgroundColor: 'transparent' } as const;
+  if (!tune) return <View style={{ flexDirection: 'row', gap: 6 }}>
+    <Button label={joy ? 'Use pedals' : 'Use a joystick'} onPress={() => { studio.setMix('joy', joy ? 0 : 1); studio.say(joy ? 'Pedals' : 'Joystick: up is gas, right is brake'); }} style={{ width: 44 }}><Icon name={joy ? 'pedals' : 'joy'} color={c.ink} /></Button>
+    <Button label="Drag strip" off={prop} onPress={studio.openStrip} style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 11 }}><Icon name="flag" size={19} color={c.ink} /><Txt>Drag</Txt></Button>
+    <Button label="Tune the engine" onPress={studio.toggleTune} style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 11 }}><Icon name="tune" size={20} color={c.ink} /><Txt>Tune</Txt></Button></View>;
   return <View style={{ flexDirection: 'row', alignItems: 'center' }}>
     {(!stock || show) && <Button label="Compare with stock" text="Stock" size={14} on={show} onPress={studio.compare} style={{ paddingHorizontal: 10, backgroundColor: show ? c.ink : 'transparent' }} />}
     <Button label="Undo" off={!canUndo} onPress={studio.undo} style={b}><Icon name="undo" color={c.ink} /></Button>

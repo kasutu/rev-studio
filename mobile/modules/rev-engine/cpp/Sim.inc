@@ -24,5 +24,6 @@ namespace SIM_SPACE {
 #include "sim/bridge.cpp"
 }
 using namespace SIM_SPACE;
-const Sim SIM_NAME = {flushDenormals, fo_init, fo_info, fo_base, fo_set, fo_cyl, fo_morph, fo_build, fo_gain, fo_gains, fo_start, fo_power, fo_cold,
-                      fo_pedals, fo_opts, fo_shift, fo_gear, fo_neutral, fo_fire, fo_mic, fo_carry, fo_pcm, fo_tel, fo_render};
+static_assert(ExtraCount == EXTRAS && sizeof tel / sizeof *tel == TEL);
+const Sim SIM_NAME = {flushDenormals, fo_init, fo_info, fo_base, fo_set, fo_extra, fo_cyl, fo_morph, fo_build, fo_gain, fo_gains, fo_start, fo_power, fo_cold,
+                      fo_pedals, fo_opts, fo_shift, fo_gear, fo_neutral, fo_race, fo_fire, fo_mic, fo_carry, fo_pcm, fo_tel, fo_render};
