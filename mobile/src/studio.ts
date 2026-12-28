@@ -24,7 +24,7 @@ const first = {
   loaded: false, started: false, on: false, b: { base: 0, v: [], u: [], cut: [] } as Build, stock: true, showStock: false, canUndo: false,
   mode: 'rev' as Mode, tune: false, tab: 'mods' as Tab, sheet: null as Sheet, saved: [] as Saved[], holding: false, recording: false,
   // lo and hi: where the shift lights turn green and red, measured: every engine pulls best to just before the limiter
-  mix: { mic: 0, vol: .8, even: 1, blip: 1, real: 0, stick: 0, joy: 0, tc: 1, lo: .88, hi: .97, let: .3, dist: QUARTER, start: 0 },
+  mix: { mic: 0, vol: .8, even: 1, blip: 1, real: 0, stick: 0, joy: 0, tc: 1, lo: .88, hi: .97, let: .3, dist: QUARTER, start: 0, beep: 1 },
   say: '', tone: '' as Tone, rpm: 0, kmh: 0, bar: '0.0', kw: 0, db: '−48 dB', gear: 'N', gearTone: '' as Tone, lights: '......', firing: -1,
   tiles: TILES.map(n => ({ v: '–', n, tone: '' as Tone })) as Tile[],
   clutchIn: false, lever: 0, bad: false, calm: false,
@@ -230,7 +230,7 @@ export function undo() {
 export function compare() { put({ showStock: !st.showStock }); if (st.started) engine.morph(setupOf(playing())); say(st.showStock ? 'This is stock' : 'This is yours'); buzz(); blip(); }
 export function setMix(k: keyof State['mix'], v: number) {
   put({ mix: { ...st.mix, [k]: v } }); persist();
-  if (k === 'vol') volume(); else if (k !== 'lo' && k !== 'hi' && k !== 'let' && k !== 'dist' && k !== 'start') { buzz(); if (k === 'mic' || k === 'even') send('mic', st.mix.mic, st.mix.even); else if (k === 'tc') opts(); else if (k === 'joy') joyUp(); else if (k === 'real') { opts(); say(v ? 'Manual can stall now' : 'It will not stall'); } else if (k === 'blip') blip(); }
+  if (k === 'vol') volume(); else if (k !== 'lo' && k !== 'hi' && k !== 'let' && k !== 'dist' && k !== 'start' && k !== 'beep') { buzz(); if (k === 'mic' || k === 'even') send('mic', st.mix.mic, st.mix.even); else if (k === 'tc') opts(); else if (k === 'joy') joyUp(); else if (k === 'real') { opts(); say(v ? 'Manual can stall now' : 'It will not stall'); } else if (k === 'blip') blip(); }
 }
 export const coldStart = () => { buzz(true); if (!st.started) { start(); return; } if (st.mode === 'demo') setMode('rev'); send('cold'); };
 
@@ -243,7 +243,7 @@ const raceKey = () => spec().name + '|' + Math.round(st.mix.dist);
 /** Puts the car on the line. The lights start by themselves once it is in 1st. */
 export function stage() {
   if (!st.started) start();
-  raced = false; send('race', st.mix.dist, [2, 0, 1][st.mix.start]); if (st.mode !== 'manual') send('gear', 1, 0); else if (clutch < .5) put({ lever: 0 });
+  raced = false; send('race', st.mix.dist, [2, 0, 1][st.mix.start], st.mix.beep); if (st.mode !== 'manual') send('gear', 1, 0); else if (clutch < .5) put({ lever: 0 });
   sayUntil = 0; put({ tree: 0, foul: false, react: 0 });
 }
 export function openStrip() {

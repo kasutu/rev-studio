@@ -44,7 +44,7 @@ export function StripBar() {
   </View>;
 }
 export function DistanceBody() {
-  const c = useColors(), dist = useStudio(s => s.mix.dist), start = useStudio(s => s.mix.start), at = DISTANCES.findIndex(x => Math.abs(x[0] - dist) < .5), [own, setOwn] = useState(at < 0 ? String(Math.round(dist)) : ''), m = parseFloat(own.replace(',', '.'));
+  const c = useColors(), dist = useStudio(s => s.mix.dist), start = useStudio(s => s.mix.start), beep = useStudio(s => s.mix.beep), at = DISTANCES.findIndex(x => Math.abs(x[0] - dist) < .5), [own, setOwn] = useState(at < 0 ? String(Math.round(dist)) : ''), m = parseFloat(own.replace(',', '.'));
   return <View style={{ gap: 16, padding: 4, paddingBottom: 16 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{DISTANCES.map(([d, a, b], i) => <Button key={a} label={`${a}, ${b}`} on={i === at} onPress={() => { studio.setDistance(d); studio.open(null); }} style={{ width: '48.5%', minHeight: 58, borderRadius: 14 }}>
       <Txt size={18} color={i === at ? c.bg : c.ink}>{a}</Txt><Txt medium size={14} color={i === at ? c.bg : c.dim}>{b}</Txt></Button>)}</View>
@@ -52,6 +52,7 @@ export function DistanceBody() {
       <TextInput value={own} onChangeText={t => setOwn(t.replace(/[^\d.,]/g, '').slice(0, 6))} keyboardType="decimal-pad" inputMode="decimal" placeholder="10 to 5000" placeholderTextColor={c.dim} accessibilityLabel="Your own distance, in metres" style={{ flex: 1, height: 48, borderRadius: 12, borderWidth: 2, borderColor: c.s2, paddingHorizontal: 12, fontSize: 16, color: c.ink, fontFamily: 'Saira_500Medium' }} />
       <Button label="Set" on off={!(m >= 10 && m <= 5000)} onPress={() => { studio.setDistance(m); studio.open(null); }} style={{ paddingHorizontal: 22, minHeight: 48 }} /></View></View>
     <View style={{ gap: 6 }}><Txt>Lights</Txt><View style={{ flexDirection: 'row' }}><Choice label="Lights" options={['F1', 'One by one', 'All at once']} value={start} onPick={studio.setTree} /></View>
-      <Txt medium size={14} color={c.dim} style={{ lineHeight: 19 }}>{['Formula 1: five red lights, one a second. Go when they all go out, 1 to 5 s later.', 'Drag tree: an amber every half second, then green.', 'Pro drag tree: three ambers together, green 0.4 s later.'][start]}</Txt></View>
+      <Txt medium size={14} color={c.dim} style={{ lineHeight: 19 }}>{['Formula 1: five red lights, one a second. Go when they all go out, 0.2 to 3 s later.', 'Drag tree: an amber every half second, then green.', 'Pro drag tree: three ambers together, green 0.4 s later.'][start]}</Txt></View>
+    {start === 0 && <View style={{ gap: 6 }}><Txt>Beeps</Txt><View style={{ flexDirection: 'row' }}><Choice label="Beeps" options={['Off', 'On']} value={beep} onPick={v => { studio.setMix('beep', v); studio.stage(); }} /></View></View>}
   </View>;
 }

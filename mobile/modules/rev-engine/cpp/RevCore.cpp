@@ -139,7 +139,7 @@ void RevCore::obey(const Cmd& c) {
         case Shift: { const int r = s.shift(n(0)); if (r > 1) tell(r == 4 ? Refused4 : TooFast); break; }
         case Neutral: s.neutral(); break;
         case Gear: { const int r = s.gear(n(0), n(1)); if (r > 1) tell(r == 2 ? Refused2 : r == 3 ? Refused3 : Refused4); break; }
-        case Race: s.race(a[0], n(1)); break;
+        case Race: s.race(a[0], n(1)); beeps = n(1) == 2 && a.size() > 2 && a[2] > 0; reds = 0; beepFor = 0; break;
         case Power: s.power(); break;
         case Cold: s.cold(); break;
         case -1:
@@ -182,6 +182,21 @@ void RevCore::output(const float* pcm, int n) {
     energyAt = (energyAt + 1) & 7;
     for (int c = 0; c < 2; ++c) { energy[energyAt][c] = e[c] / n; double s = 0; for (auto& x : energy) s += x[c] / 8; level[c] = std::max(-48.0, std::min(0.0, 10 * std::log10(s + 1e-9))); }
 }
+// The Formula 1 start: a beep for each red light, a longer one an octave up when they go out, a low buzz for a jump start.
+void RevCore::beep(const double* t, float* mix) {
+    const auto say = [&](double hz, double sec) { beepHz = hz; beepAt = 0; beepFor = static_cast<int>(sec * 48000); };
+    if (beeps) {
+        const int now = t[33] >= 3 && t[33] < 4 ? static_cast<int>((t[33] - 3) * 10 + 1.5) : 0;
+        if (t[34] > 0) { say(150, 0.45); beeps = false; }
+        else if (now > reds) { reds = now; say(660, 0.14); }
+        else if (t[33] >= 6) { if (reds) say(1320, 0.5); beeps = false; }
+    }
+    for (int i = 0; i < BLOCK && beepAt < beepFor; ++i, ++beepAt) {
+        const double edge = std::min(1.0, std::min(beepAt / 200.0, (beepFor - beepAt) / 1400.0)), w = std::sin(6.283185307179586 * beepHz * beepAt / 48000);
+        const float x = static_cast<float>(edge * (beepHz < 200 ? 0.22 * std::tanh(6 * w) : 0.32 * w)); mix[2 * i] += x; mix[2 * i + 1] += x;
+    }
+    if (beepAt >= beepFor) beepFor = 0;
+}
 bool RevCore::renderTick() {
     std::vector<Cmd> todo; bool swap = false; int how = 0, to = 0; std::vector<double> a, g;
     {
@@ -201,7 +216,7 @@ bool RevCore::renderTick() {
         static const float quiet[BLOCK * 2]{}; output(quiet, BLOCK);
         std::lock_guard<std::mutex> l(m); playing = false; events.push_back(Failed); std::fill(telOut.begin(), telOut.end(), 0.0); return true;
     }
-    output(s.pcm(), BLOCK);
+    if (beeps || beepFor > 0) { float mix[BLOCK * 2]; std::copy(s.pcm(), s.pcm() + BLOCK * 2, mix); beep(s.tel(), mix); output(mix, BLOCK); } else output(s.pcm(), BLOCK);
     std::lock_guard<std::mutex> l(m); std::copy(s.tel(), s.tel() + TEL, telOut.begin());
     return true;
 }

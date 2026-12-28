@@ -69,6 +69,8 @@ private:
     void obey(const Cmd& c);
     void swapOver(const std::vector<double>& s, int how, int to);
     void output(const float* pcm, int n);
+    void beep(const double* tel, float* mix);
+    bool beeps = false; int reds = 0, beepAt = 0, beepFor = 0; double beepHz = 0;     // the start lights' beeps
     static void setup(const Sim& s, const std::vector<double>& a);
     static double now();
     void stop();

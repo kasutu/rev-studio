@@ -429,7 +429,7 @@ const fromSink=d=>d.dry?ranDry():recorded(d);
 async function openAudio(ends){
  try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch{}
  const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC({sampleRate:48000,latencyHint:'interactive'});
- vol=ctx.createGain();vol.gain.value=volume()/2;const soft=ctx.createWaveShaper(),knee=new Float32Array(4097);   // rounds loud bangs off instead of cutting them flat
+ vol=ctx.createGain();vol.gain.value=volume()/2;soft=ctx.createWaveShaper();const knee=new Float32Array(4097);   // rounds loud bangs off instead of cutting them flat
  for(let i=0;i<4097;i++){const y=(i/2048-1)*2,a=Math.abs(y);knee[i]=a<=.8?y:Math.sign(y)*(.8+.19*Math.tanh((a-.8)/.19))}
  soft.curve=knee;vol.connect(soft);soft.connect(ctx.destination);{const sp2=ctx.createChannelSplitter(2);soft.connect(sp2);ears=[0,1].map(i=>{const a=ctx.createAnalyser();a.fftSize=2048;sp2.connect(a,i);return a})}ctx.resume();
  let node;
@@ -441,8 +441,8 @@ async function openAudio(ends){
 
 // ---------- state ----------
 let S=[],B=null,T=null,ends,started=false,mode='rev',gasV=0,brakeV=0,clutch=0,holding=false,hist=[],stockNow=false,tab='mods',sayT=0,saved=[],hot=null;
-const mix={mic:0,vol:.8,even:1,blip:1,real:0,stick:0,q:0,joy:0,tc:1,lo:.88,hi:.97,let:.3,dist:402.336,start:0},MOST={mic:2,q:2,let:1.5,dist:5000,start:2};
-let drag=false,raced=false;
+const mix={mic:0,vol:.8,even:1,blip:1,real:0,stick:0,q:0,joy:0,tc:1,lo:.88,hi:.97,let:.3,dist:402.336,start:0,beep:1},MOST={mic:2,q:2,let:1.5,dist:5000,start:2};
+let drag=false,raced=false;var soft;
 // bars that belong to you, not to the engine: name, min, max, normal, format
 const sec=x=>x.toFixed(2)+' s',MB={vol:['Volume',0,1,.8,pct],lo:['Shift light',.5,.98,.88,pct],hi:['Shift now',.6,1,.97,pct],let:['Clutch let-out',.05,1.5,.3,sec]};
 const LO=()=>mix.lo,HI=()=>Math.max(mix.lo+.01,mix.hi);           // the usual values were measured: every engine pulls best to just before the limiter
@@ -579,6 +579,8 @@ function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1
 // ---------- the drag strip ----------
 const DIST=[[201.168,'201 m','1/8 mile'],[304.8,'305 m','1000 ft'],[402.336,'402 m','1/4 mile'],[1000,'1000 m','Standing km']],races=store.get('fo.races')||{},raceKey=()=>sp().name+'|'+Math.round(mix.dist),known=()=>DIST.find(x=>Math.abs(x[0]-mix.dist)<.5);
 $('slip').innerHTML=['Reaction','18 m','101 m','201 m','305 m','Time','km/h','Best'].map(l=>`<span><b>\u2013</b><em>${l}</em></span>`).join('');
+// A beep for each red light, a longer one an octave up when they go out, a low buzz for a jump start.
+function beep(f,len,v,type='sine'){if(!mix.beep||!soft)return;const o=ctx.createOscillator(),g=ctx.createGain(),n=ctx.currentTime;v*=volume();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v,n+.004);g.gain.setValueAtTime(v,n+len-.03);g.gain.linearRampToValueAtTime(0,n+len);o.connect(g).connect(soft);o.start(n);o.stop(n+len)}
 const gan=$('gan'),bulbs=[...$('tree').querySelectorAll('i')],slips=[...$('slip').children];let treeWas='',reactWas=0;
 /** Puts the car on the line. The lights start by themselves once it is in 1st. */
 function stage(){raced=false;const k=known();$('sd').textContent=k?k[1]+', '+k[2]:Math.round(mix.dist)+' m';if(!started){boot();return}send({race:[mix.dist,[2,0,1][mix.start]]});document.body.classList.toggle('f1',!mix.start);treeWas='';reactWas=0;if(mode!=='manual')send({gear:[1,0]});else if(clutch<.5){lever=0;gate()}sayT=0}
@@ -587,14 +589,14 @@ function leaveStrip(){buzz();drag=false;send({race:[0,0]});document.body.classLi
 function strip(d){const t=d[33]||0,foul=d[34]>0,key=t+':'+foul;if(key!==treeWas){treeWas=key;const y=n=>mix.start===2?t===5:t===n;
   [t>=1&&t<6,t>=1&&t<6,t>=2&&t<6,t>=2&&t<6,y(3),y(4),y(5)].forEach((on,i)=>bulbs[i].className=on?'y':'');bulbs[7].className=t>=6&&!foul?'g':'';bulbs[8].className=foul?'r':'';
   $('tree').setAttribute('aria-label','Starting lights: '+(foul?'red':['off','pre-stage','staged','amber','amber','amber','green','green'][t]));$('sa').textContent=t===7||foul?'Race again':'Back to the line';$('sa').classList.toggle('on',t===7||foul)}
- if(!mix.start){const lit=t>=3&&t<6&&!foul?Math.round((t-3)*10)+1:0,k=lit+':'+(t>=6);if(gan.k!==k){gan.k=k;[...gan.children].forEach((e,i)=>e.classList.toggle('on',i<lit));gan.setAttribute('aria-label',lit?lit+' red lights':t>=6?'Lights out':'Starting lights off')}
+ if(!mix.start){const lit=t>=3&&t<6&&!foul?Math.round((t-3)*10)+1:0,k=lit+':'+(t>=6)+foul;if(gan.k!==k){const old=gan.k||'',was=parseInt(old)||0;gan.k=k;if(foul)old.endsWith('truetrue')||beep(150,.45,.25,'square');else if(lit>was)beep(660,.14,.35);else if(was&&t>=6)beep(1320,.5,.4);[...gan.children].forEach((e,i)=>e.classList.toggle('on',i<lit));gan.setAttribute('aria-label',lit?lit+' red lights':t>=6?'Lights out':'Starting lights off')}
   if(d[36]&&d[36]!==reactWas){reactWas=d[36];buzz()}}
  $('track').firstChild.style.transform=`scaleX(${clamp(d[35]/mix.dist,0,1)})`;
  const was=races[raceKey()],n=v=>v?v.toFixed(2):'\u2013',far=[18,101,201,305].map(m=>m<mix.dist-1),v=[d[36]?sgn(d[36],3):'\u2013',n(d[37]),n(d[38]),n(d[39]),n(d[40]),t>=6&&d[41]>0?d[41].toFixed(t===7?3:1):'\u2013',t===7?String(Math.round(d[42])):'\u2013',was?was.toFixed(3):'\u2013'];
  v.forEach((x,i)=>{const e=slips[i],c=i===0&&foul?'al':i===0&&d[36]&&!mix.start?'go':i===5&&t===7&&!foul?'go':i>0&&i<5&&!far[i-1]?'no':'';if(e.firstChild.textContent!==x)e.firstChild.textContent=x;if(e.className!==c)e.className=c});
  if(t===7&&!raced){raced=true;buzz();if(foul){say((mix.start?'Red light: ':'Jump start: ')+Math.abs(d[36]).toFixed(2)+' s too early',8000);return}if(!was||d[41]<was){races[raceKey()]=d[41];store.set('fo.races',races)}say(d[41].toFixed(3)+' s at '+Math.round(d[42])+' km/h'+(was&&d[41]<was?'. New best':''),8000)}}
 function setDist(m){if(!(m>=10&&m<=5000))return;mix.dist=m;persist();$('dlg').close();stage()}
-const distances=()=>open('Distance and lights',`<div class="dists">${DIST.map(x=>`<button data-dist="${x[0]}" aria-pressed="${x===known()}">${x[1]}<small>${x[2]}</small></button>`).join('')}</div><label for="dm"><b>Your own distance, in metres</b></label><div class="f"><input type="text" id="dm" inputmode="decimal" maxlength="6" placeholder="10 to 5000" value="${known()?'':Math.round(mix.dist)}"><button class="big" data-setdist>Set</button></div><p id="msg" class="note" role="status"></p><b>Lights</b><div style="display:flex;margin:6px 0">${seg('tree',['F1','One by one','All at once'],mix.start)}</div><p class="note">${['Formula 1: five red lights, one a second. Go when they all go out, 1 to 5 s later.','Drag tree: an amber every half second, then green.','Pro drag tree: three ambers together, green 0.4 s later.'][mix.start]}</p>`);
+const distances=()=>open('Distance and lights',`<div class="dists">${DIST.map(x=>`<button data-dist="${x[0]}" aria-pressed="${x===known()}">${x[1]}<small>${x[2]}</small></button>`).join('')}</div><label for="dm"><b>Your own distance, in metres</b></label><div class="f"><input type="text" id="dm" inputmode="decimal" maxlength="6" placeholder="10 to 5000" value="${known()?'':Math.round(mix.dist)}"><button class="big" data-setdist>Set</button></div><p id="msg" class="note" role="status"></p><b>Lights</b><div style="display:flex;margin:6px 0">${seg('tree',['F1','One by one','All at once'],mix.start)}</div><p class="note">${['Formula 1: five red lights, one a second. Go when they all go out, 0.2 to 3 s later.','Drag tree: an amber every half second, then green.','Pro drag tree: three ambers together, green 0.4 s later.'][mix.start]}</p>${mix.start?'':`<b>Beeps</b><div style="display:flex;margin:6px 0">${seg('beep',['Off','On'],mix.beep)}</div>`}`);
 $('dg').onclick=openStrip;$('sx').onclick=leaveStrip;$('sa').onclick=()=>{buzz();stage()};$('sd').onclick=()=>distances();
 
 // ---------- bench ----------
@@ -786,6 +788,7 @@ $('di').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const 
  else if('load'in d){let o=null;try{o=clean(JSON.parse(atob($('cd').value.trim().replace(/^FO1\./,''))))}catch{}if(o){$('dlg').close();choose(0,o)}else msg("That code doesn't work. Check that all of it was copied.")}
  else if(d.dist)setDist(+d.dist);
  else if('setdist'in d){const m=parseFloat($('dm').value.replace(',','.'));m>=10&&m<=5000?setDist(m):msg('Between 10 and 5000 metres.')}
+ else if(b.closest('[data-seg=beep]')){mix.beep=+d.i;persist();distances();stage()}
  else if(b.closest('[data-seg=tree]')){mix.start=+d.i;persist();distances();stage()}
  else if('wav'in d){try{await dl.save({filename:'engine-sound.zip',data:await zipped(wav,'engine.wav')})}catch{msg('Not saved')}}};
 const keep=()=>store.set('fo.saved',saved.map(s=>({name:s.name,b:pack(s.b)})));

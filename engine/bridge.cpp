@@ -547,7 +547,8 @@ struct Strip {
 Rng luck;
 void stripOff() { strip = Strip(); }
 // Puts the car on the line. metres 0 leaves the strip. tree 0: ambers one by one, 0.5 s apart. 1: all at once, green 0.4 s later.
-// 2: the Formula 1 start, as on f1-start.glitch.me: five reds a second apart, then all out after 1 to 5 s nobody can predict.
+// 2: the Formula 1 start, as the FIA's recommended light signals have it: five reds a second apart, then all out after
+// a delay of 0.2 to 3.0 s.
 // There the reaction is the driver's own: it ends when the gas is on and brake and clutch are let go. Under red that is a jump start.
 API(fo_race) void fo_race(double metres, int tree) {
     strip = Strip(); Engine& e = *eng; luck.s = (luck.s * 31 + static_cast<uint32_t>(e.thetaDeg * 1e4)) | 1;     // no two countdowns alike
@@ -562,13 +563,13 @@ void dragStrip(double dt) {
     const auto gone = [&] { return s.tree == 2 ? e.vel > 0.05 || (e.gear > 0 && foot >= 0.05 && e.brakeTarget < 0.1 && e.clutchTarget < 0.5) : s.gone >= ROLLOUT; };
     if (s.lights < Amber1) {
         // The tree waits for the driver: in 1st, engine running. Until the car is staged, the brakes hold it.
-        const double early = s.tree == 2 ? 6 : s.tree ? 0.4 : 1.5;
+        const double early = s.tree == 2 ? 5.6 : s.tree ? 0.4 : 1.5;
         const bool ready = e.gear > 0 && !backwards && !e.shifting && e.ignition;
         if (s.lights == PreStaged || foot < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }
         else if (s.gone += e.vel * dt, gone()) { s.left = s.foul = true; s.lights = Green; s.react = -s.clock - early; s.clock = s.react; return; }      // left before the lights even started
         s.lights = ready && s.wait <= 0 ? Staged : PreStaged;
         if (s.lights == PreStaged) { s.wait = std::max(0.0, s.wait - dt); s.clock = s.tree == 2 ? 0.6 : 0.9 + 1.1 * luck.uni(); return; }
-        if ((s.clock -= dt) <= 0) { s.lights = s.tree == 1 ? Amber3 : Amber1; s.reds = 1; s.wait = 0; s.clock = s.tree == 2 ? -(5 + 4 * luck.uni()) : -early; }
+        if ((s.clock -= dt) <= 0) { s.lights = s.tree == 1 ? Amber3 : Amber1; s.reds = 1; s.wait = 0; s.clock = s.tree == 2 ? -(4.2 + 2.8 * luck.uni()) : -early; }
         return;
     }
     s.clock += dt; s.wait += dt; s.gone += e.vel * dt;                                          // clock: seconds since green, negative before it
