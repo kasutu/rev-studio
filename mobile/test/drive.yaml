@@ -1,0 +1,35 @@
+# https://maestro.mobile.dev  Run with: maestro test test/drive.yaml
+appId: com.kasutu.revstudio
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: 'Start engine', timeout: 60000 }
+- takeScreenshot: 1-open
+- tapOn: 'Start engine'
+- extendedWaitUntil: { visible: 'Stop engine', timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 2-idle
+- tapOn: 'Auto'
+- tapOn: 'Rev'
+- tapOn: 'Hold the gas'
+- tapOn: 'Gas'
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: 3-rev
+- tapOn: 'Let go of the gas'
+- tapOn: 'Demo'
+- waitForAnimationToEnd: { timeout: 9000 }
+- takeScreenshot: 4-drive
+- tapOn: 'Tune the engine'
+- tapOn: 'Straight pipe'
+- takeScreenshot: 5-tune
+- tapOn: 'Cylinders'
+- tapOn: 'More cylinders'
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 6-cylinders
+- tapOn: 'Close tuning'
+- tapOn: 'Next engine'
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: 'Stop engine'
+- tapOn: '.*All engines'
+- waitForAnimationToEnd
+- takeScreenshot: 7-engines

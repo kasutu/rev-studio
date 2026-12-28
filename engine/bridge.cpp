@@ -21,7 +21,8 @@
 #include "cars.hpp"
 #undef private
 
-#ifdef __wasm__
+#ifdef API                      // the phone app has its own: mobile/modules/rev-engine/cpp/Sim.inc
+#elif defined(__wasm__)
 #define API(name) extern "C" __attribute__((export_name(#name)))
 #else
 #define API(name) extern "C"

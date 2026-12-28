@@ -1,0 +1,44 @@
+import { Saira_500Medium } from '@expo-google-fonts/saira/500Medium';
+import { Saira_600SemiBold } from '@expo-google-fonts/saira/600SemiBold';
+import { useFonts } from 'expo-font';
+import { useKeepAwake } from 'expo-keep-awake';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { boot, useStudio } from './src/studio';
+import { Cluster, FiringOrder, Meter, Modes, Numbers, ShiftLights, Tools, Top } from './src/ui/Dash';
+import { Dock } from './src/ui/Dock';
+import { useColors } from './src/ui/kit';
+import { Sheets } from './src/ui/Sheets';
+import { Tune } from './src/ui/Tune';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+const started = boot();
+const Awake = () => { useKeepAwake(); return null; };
+
+function Studio() {
+  const c = useColors(), pad = useSafeAreaInsets(), { width, height } = useWindowDimensions(), tune = useStudio(s => s.tune), on = useStudio(s => s.on), man = useStudio(s => s.mode === 'manual' || s.mode === 'paddle');
+  const h = height - pad.top - pad.bottom, side = width > height, short = h < 700;
+  const edge = { paddingTop: pad.top + (side ? 6 : 4), paddingBottom: Math.max(pad.bottom, 10), paddingLeft: Math.max(pad.left, 12), paddingRight: Math.max(pad.right, 12) };
+  const bar = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Meter tight={tune} /><Tools tune={tune} /></View>;
+  return <View style={{ flex: 1, backgroundColor: c.bg, ...edge }}>
+    <StatusBar style="auto" hidden={side} />{on && <Awake />}
+    {side ? <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
+      <View style={{ flex: 1.35, gap: 6 }}><Top short /><ShiftLights /><View style={{ flex: 1, justifyContent: 'center' }}><Cluster flat /></View>{h > 330 && <Numbers />}{bar}<Modes /></View>
+      <View style={{ flex: 1, gap: 8 }}>{tune && <Tune />}<Dock height={tune ? 116 : undefined} /></View></View>
+      : <View style={{ flex: 1, gap: short ? 6 : 8 }}>
+        <Top short={short} /><ShiftLights /><Cluster flat={tune} />
+        {!tune && !(short && man) && <FiringOrder />}{!tune && <Numbers />}
+        {bar}<Modes />{tune && <Tune />}
+        <Dock height={tune ? Math.min(150, Math.max(108, h * .17)) : man ? Math.min(210, Math.max(150, h * .24)) : Math.min(230, Math.max(112, h * .25))} /></View>}
+    <Sheets />
+  </View>;
+}
+export default function App() {
+  const [fonts, failed] = useFonts({ Saira_500Medium, Saira_600SemiBold }), loaded = useStudio(s => s.loaded), ok = loaded && (fonts || !!failed);
+  useEffect(() => { if (ok) SplashScreen.hideAsync().catch(() => {}); }, [ok]);
+  useEffect(() => { started.catch(e => console.error('Rev Studio could not start', e)); }, []);
+  return <SafeAreaProvider>{ok ? <Studio /> : null}</SafeAreaProvider>;
+}

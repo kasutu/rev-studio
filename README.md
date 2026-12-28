@@ -28,6 +28,10 @@ Railway runs `npm start` by itself. No variables are needed.
 After changing anything in `engine/`, run `engine/build.sh` to rebuild `public/engine.js`. It needs
 [Emscripten](https://emscripten.org).
 
+## Phone app
+
+`mobile/` is the iPhone and Android version, with the simulator built in as native code. See its README.
+
 ## Credit
 
 The simulator is [Firing Order](https://github.com/Meenic/firing-order) by Meenic, MIT licence.

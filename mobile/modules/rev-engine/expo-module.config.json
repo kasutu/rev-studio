@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["RevEngineModule"], "podspecPath": "RevEngine.podspec" },
+  "android": { "modules": ["com.revstudio.engine.RevEngineModule"] }
+}
