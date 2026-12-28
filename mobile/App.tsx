@@ -39,11 +39,12 @@ function Studio() {
 export default function App() {
   const [fonts, failed] = useFonts({ Saira_500Medium, Saira_600SemiBold }), loaded = useStudio(s => s.loaded), ok = loaded && (fonts || !!failed);
   useEffect(() => { if (ok) SplashScreen.hideAsync().catch(() => {}); }, [ok]);
-  // For the automated check: `simctl launch <device> com.kasutu.revstudio -revShow YES` drives by itself, then opens tuning, then the engines.
+  // For the automated check: `simctl launch <device> com.kasutu.revstudio -revShow drive` (or tune, engines) goes there by itself.
   useEffect(() => {
-    if (!ok || Platform.OS !== 'ios' || !Settings.get('revShow')) return;
-    const steps = [setTimeout(() => pickMode('demo'), 1000), setTimeout(toggleTune, 20000), setTimeout(() => open('engines'), 32000)];
-    return () => steps.forEach(clearTimeout);
+    const show = ok && Platform.OS === 'ios' && Settings.get('revShow');
+    if (!show) return;
+    const t = setTimeout(() => { pickMode('demo'); if (show === 'tune') toggleTune(); if (show === 'engines') open('engines'); }, 1000);
+    return () => clearTimeout(t);
   }, [ok]);
   useEffect(() => { started.catch(e => console.error('Rev Studio could not start', e)); }, []);
   return <SafeAreaProvider>{ok ? <Studio /> : null}</SafeAreaProvider>;

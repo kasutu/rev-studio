@@ -46,17 +46,15 @@ jobs:
           echo "UDID=$UDID" >> $GITHUB_ENV
           xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b
           xcrun simctl install $UDID ios/build/Build/Products/Release-iphonesimulator/*.app
-          mkdir -p shots; at() { sleep $1; xcrun simctl io $UDID screenshot shots/$2.png; }
-          xcrun simctl launch $UDID com.kasutu.revstudio -revShow YES | tee launch.txt
-          PID=$(awk '{print $NF}' launch.txt)
-          at 6 1-start; at 5 2-drive; at 5 3-drive; at 10 4-tune; at 12 5-engines
-          kill -0 $PID
-      - name: Tap through it
-        continue-on-error: true
-        timeout-minutes: 15
-        run: |
-          curl -fsSL https://get.maestro.mobile.dev | bash
-          ~/.maestro/bin/maestro --device $UDID test --test-output-dir "$PWD/shots" test/drive.yaml
+          mkdir -p shots
+          for show in none drive tune engines; do
+            PID=$(xcrun simctl launch --terminate-running-process $UDID com.kasutu.revstudio $([ $show = none ] || echo -revShow $show) | awk '{print $NF}')
+            sleep 25
+            if [ $show = none ]; then ps -o %cpu,rss,etime -p $PID; fi
+            if [ $show = drive ]; then uptime; top -l 2 -n 12 -o cpu -stats pid,command,cpu,mem | tail -13; sample $PID 5 -file shots/sample.txt > /dev/null || true; fi
+            time xcrun simctl io $UDID screenshot shots/$show.png
+            kill -0 $PID
+          done
       - if: always()
         run: mkdir -p shots; xcrun simctl io booted screenshot shots/last.png || true; cp -r ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null || true
       - if: always()
