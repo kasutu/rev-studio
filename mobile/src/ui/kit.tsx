@@ -1,7 +1,7 @@
 // Colours, text and small parts shared by every screen.
 import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
 import { ReactNode, useMemo } from 'react';
-import { ColorValue, Pressable, StyleProp, Text as RNText, TextProps, useColorScheme, View, ViewStyle } from 'react-native';
+import { ColorValue, Platform, Pressable, StyleProp, StyleSheet, Text as RNText, TextProps, useColorScheme, View, ViewStyle } from 'react-native';
 
 const dark = { bg: '#0e0f10', s1: '#1c1e20', s2: '#383c3f', ink: '#f4f5f5', dim: '#a3a9ad', hot: '#ff4a42', onhot: '#180403', go: '#35d483', ongo: '#03180b' };
 const light: typeof dark = { bg: '#eff1f1', s1: '#ffffff', s2: '#d3d8da', ink: '#101112', dim: '#565c60', hot: '#d4202a', onhot: '#ffffff', go: '#0a7f42', ongo: '#ffffff' };
@@ -9,8 +9,8 @@ export type Colors = typeof dark;
 export const useColors = () => useColorScheme() === 'light' ? light : dark;
 
 export function Txt({ size = 15, color, medium, style, ...p }: TextProps & { size?: number; color?: ColorValue; medium?: boolean }) {
-  const c = useColors();
-  return <RNText maxFontSizeMultiplier={1.15} {...p} style={[{ fontFamily: medium ? 'Saira_500Medium' : 'Saira_600SemiBold', fontSize: size, color: color ?? c.ink, fontVariant: ['tabular-nums'], includeFontPadding: false }, style]} />;
+  const c = useColors(), line = StyleSheet.flatten(style)?.lineHeight, high = Platform.OS === 'ios' && line ? (size * 1.574 - line) / 2 : 0; // iOS lifts text when lines are tighter than the font's own
+  return <RNText maxFontSizeMultiplier={1.15} {...p} style={[{ fontFamily: medium ? 'Saira_500Medium' : 'Saira_600SemiBold', fontSize: size, color: color ?? c.ink, fontVariant: ['tabular-nums'], includeFontPadding: false }, high > .5 && { transform: [{ translateY: high }] }, style]} />;
 }
 
 const ICONS = {
