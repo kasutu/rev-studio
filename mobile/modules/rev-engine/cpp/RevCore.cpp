@@ -139,7 +139,7 @@ void RevCore::obey(const Cmd& c) {
         case Shift: { const int r = s.shift(n(0)); if (r > 1) tell(r == 4 ? Refused4 : TooFast); break; }
         case Neutral: s.neutral(); break;
         case Gear: { const int r = s.gear(n(0), n(1)); if (r > 1) tell(r == 2 ? Refused2 : r == 3 ? Refused3 : Refused4); break; }
-        case Race: s.race(a[0], n(1)); beeps = n(1) == 2 && a.size() > 2 && a[2] > 0; reds = 0; beepFor = 0; break;
+        case Race: s.race(a[0], n(1)); if (a[0] < 0) break; beeps = (n(1) & 3) == 2 && a.size() > 2 && a[2] > 0; reds = 0; beepFor = 0; break;
         case Power: s.power(); break;
         case Cold: s.cold(); break;
         case -1:

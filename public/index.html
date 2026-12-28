@@ -105,7 +105,8 @@ audio{width:100%;margin:6px 0 12px}.dl{display:inline-flex;align-items:center;te
 body:not(.tune) :is(#bench,#ab,#undo,#save,#rec){display:none!important}.tune :is(#jt,#dg){display:none!important}
 #tools :is(#jt,#dg){display:flex;align-items:center;justify-content:center;gap:5px;background:var(--s1);font-weight:600;margin-right:6px}#jt{width:44px}#dg{padding:0 11px}#dg svg{width:19px;height:19px;margin:0}#jt .p,.jon #jt .j{display:none}.jon #jt .p{display:block}
 /* the Formula 1 start: one board, five lights, red a second apart, then out */
-.drag.f1 #gan{display:flex;flex:none;justify-content:space-evenly;align-items:center;width:100%;max-width:520px;height:clamp(56px,10vh,84px);margin:0 auto 8px;border-radius:18px;background:#000}.drag.f1 #tree{display:none!important}
+.drag.f1 #gan{display:flex;flex:none;justify-content:space-evenly;align-items:center;width:100%;max-width:520px;height:clamp(56px,10vh,84px);margin:0 auto 8px;border-radius:18px;background:#000;overflow:hidden;transition:height .26s,margin .26s,opacity .26s}.drag.f1 #tree,.drag:not(.lights) #tree{display:none!important}
+body.drag.f1:not(.lights) #gan{height:0;margin-bottom:0;opacity:0}@media(prefers-reduced-motion:reduce){.drag.f1 #gan{transition:none}}
 #gan i{height:70%;aspect-ratio:1;border-radius:50%;background:#26282a}#gan .on{background:#ff1a12}
 /* the drag strip */
 #mid{display:contents}#tree,#track,#slip,#sbar,#gan{display:none}
@@ -573,7 +574,7 @@ function frame(t){requestAnimationFrame(frame);if(!B)return;const dt=Math.min(.1
  $('power').classList.toggle('on',!!on);$('power').setAttribute('aria-label',on?'Stop engine':'Start engine');
  if(mode==='manual'&&!dragging&&t>gearT&&lever!==d[8]){lever=d[8];gate()}
  if(t>sayT||up||down){const slip=Math.abs(d[10])>.3&&d[3]>1,early=drag&&d[34]>0&&d[33]===6;$('say').classList.toggle('al',!!(d[13]||slip||late||down||early));$('say').classList.toggle('go',up&&!late);
-  $('say').textContent=!started?'':early?(mix.start?'Red light: ':'Jump start: ')+Math.abs(d[36]).toFixed(2)+' s too early':late?'Shift up!':up?'Sweet spot: shift to '+(g+1):down?'Shift down to '+(g-1):mode==='manual'&&clutch>.5?(picked?'Let the clutch out':mix.stick?'Pick a gear':g>0?'Pull for up, push for down':g?'Pull for neutral':'Pull for 1st, push for reverse'):!d[18]?(mode==='manual'&&mix.real&&d[8]?'Stalled: clutch in, restart':'Engine off'):d[12]?'Starting':d[14]?'Launch: let go of the brake':d[13]?'Limiter':drag&&d[33]<6?(d[33]>=2&&!mix.start?'':d[33]===2?'Staged. Go on green':d[33]>2?'Ready':mode==='manual'&&!g?'Clutch in, then 1st':'Rolling up to the line'):slip?(d[10]>0?'Wheelspin':'Wheels locking'):mode==='manual'&&!g?(mix.stick?'Clutch in to pick a gear':'Clutch in, pull for 1st'):''}}
+  $('say').textContent=!started?'':early?(mix.start?'Red light: ':'Jump start: ')+Math.abs(d[36]).toFixed(2)+' s too early':late?'Shift up!':up?'Sweet spot: shift to '+(g+1):down?'Shift down to '+(g-1):mode==='manual'&&clutch>.5?(picked?'Let the clutch out':mix.stick?'Pick a gear':g>0?'Pull for up, push for down':g?'Pull for neutral':'Pull for 1st, push for reverse'):!d[18]?(mode==='manual'&&mix.real&&d[8]?'Stalled: clutch in, restart':'Engine off'):d[12]?'Starting':d[14]?'Launch: let go of the brake':d[13]?'Limiter':drag&&d[33]<6?(!driverReady&&(g||mode!=='manual')?'Tap I\u2019m ready to start the lights':d[33]>=2&&!mix.start?'':d[33]===2?'Staged. Go on green':d[33]>2?'Ready':mode==='manual'&&!g?'Clutch in, then 1st':'Rolling up to the line'):slip?(d[10]>0?'Wheelspin':'Wheels locking'):mode==='manual'&&!g?(mix.stick?'Clutch in to pick a gear':'Clutch in, pull for 1st'):''}}
 
 
 // ---------- the drag strip ----------
@@ -581,14 +582,17 @@ const DIST=[[201.168,'201 m','1/8 mile'],[304.8,'305 m','1000 ft'],[402.336,'402
 $('slip').innerHTML=['Reaction','18 m','101 m','201 m','305 m','Time','km/h','Best'].map(l=>`<span><b>\u2013</b><em>${l}</em></span>`).join('');
 // A beep for each red light, a longer one an octave up when they go out, a low buzz for a jump start.
 function beep(f,len,v,type='sine'){if(!mix.beep||!soft)return;const o=ctx.createOscillator(),g=ctx.createGain(),n=ctx.currentTime;v*=volume();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v,n+.004);g.gain.setValueAtTime(v,n+len-.03);g.gain.linearRampToValueAtTime(0,n+len);o.connect(g).connect(soft);o.start(n);o.stop(n+len)}
-const gan=$('gan'),bulbs=[...$('tree').querySelectorAll('i')],slips=[...$('slip').children];let treeWas='',reactWas=0;
+const gan=$('gan'),bulbs=[...$('tree').querySelectorAll('i')],slips=[...$('slip').children];let driverReady=false,goneAt=0,treeWas='',reactWas=0;
 /** Puts the car on the line. The lights start by themselves once it is in 1st. */
-function stage(){raced=false;const k=known();$('sd').textContent=k?k[1]+', '+k[2]:Math.round(mix.dist)+' m';if(!started){boot();return}send({race:[mix.dist,[2,0,1][mix.start]]});document.body.classList.toggle('f1',!mix.start);treeWas='';reactWas=0;if(mode!=='manual')send({gear:[1,0]});else if(clutch<.5){lever=0;gate()}sayT=0}
+function stage(){raced=false;const k=known();$('sd').textContent=k?k[1]+', '+k[2]:Math.round(mix.dist)+' m';if(!started){boot();return}send({race:[mix.dist,[2,0,1][mix.start]+4]});driverReady=false;goneAt=0;document.body.classList.remove('lights');treeWas='';document.body.classList.toggle('f1',!mix.start);treeWas='';reactWas=0;if(mode!=='manual')send({gear:[1,0]});else if(clutch<.5){lever=0;gate()}sayT=0}
+/** The driver says so, and only then do the lights come out and start. */
+function getReady(){if(!started){stage();return}buzz();driverReady=true;goneAt=0;treeWas='';send({race:[-1,0]});document.body.classList.add('lights')}
 function openStrip(){if(sp().prop){say('This one has no wheels');return}buzz();drag=true;stockNow=false;if(holding)$('hold').click();document.body.classList.add('drag');document.body.classList.remove('tune');$('tune').setAttribute('aria-expanded',false);drives(mode)?stage():setMode('auto');side();gate()}
 function leaveStrip(){buzz();drag=false;send({race:[0,0]});document.body.classList.remove('drag');side();requestAnimationFrame(gate)}
 function strip(d){const t=d[33]||0,foul=d[34]>0,key=t+':'+foul;if(key!==treeWas){treeWas=key;const y=n=>mix.start===2?t===5:t===n;
   [t>=1&&t<6,t>=1&&t<6,t>=2&&t<6,t>=2&&t<6,y(3),y(4),y(5)].forEach((on,i)=>bulbs[i].className=on?'y':'');bulbs[7].className=t>=6&&!foul?'g':'';bulbs[8].className=foul?'r':'';
-  $('tree').setAttribute('aria-label','Starting lights: '+(foul?'red':['off','pre-stage','staged','amber','amber','amber','green','green'][t]));$('sa').textContent=t===7||foul?'Race again':'Back to the line';$('sa').classList.toggle('on',t===7||foul)}
+  $('tree').setAttribute('aria-label','Starting lights: '+(foul?'red':['off','pre-stage','staged','amber','amber','amber','green','green'][t]));{const end=t===7||foul;$('sa').textContent=end?'Race again':driverReady?'Back to the line':'I\u2019m ready';$('sa').classList.toggle('on',end||!driverReady)}}
+ if(driverReady&&t>=6){goneAt||=performance.now();if(performance.now()-goneAt>800)document.body.classList.remove('lights')}
  if(!mix.start){const lit=t>=3&&t<6&&!foul?Math.round((t-3)*10)+1:0,k=lit+':'+(t>=6)+foul;if(gan.k!==k){const old=gan.k||'',was=parseInt(old)||0;gan.k=k;if(foul)old.endsWith('truetrue')||beep(150,.45,.25,'square');else if(lit>was)beep(660,.14,.35);else if(was&&t>=6)beep(1320,.5,.4);[...gan.children].forEach((e,i)=>e.classList.toggle('on',i<lit));gan.setAttribute('aria-label',lit?lit+' red lights':t>=6?'Lights out':'Starting lights off')}
   if(d[36]&&d[36]!==reactWas){reactWas=d[36];buzz()}}
  $('track').firstChild.style.transform=`scaleX(${clamp(d[35]/mix.dist,0,1)})`;
@@ -597,7 +601,7 @@ function strip(d){const t=d[33]||0,foul=d[34]>0,key=t+':'+foul;if(key!==treeWas)
  if(t===7&&!raced){raced=true;buzz();if(foul){say((mix.start?'Red light: ':'Jump start: ')+Math.abs(d[36]).toFixed(2)+' s too early',8000);return}if(!was||d[41]<was){races[raceKey()]=d[41];store.set('fo.races',races)}say(d[41].toFixed(3)+' s at '+Math.round(d[42])+' km/h'+(was&&d[41]<was?'. New best':''),8000)}}
 function setDist(m){if(!(m>=10&&m<=5000))return;mix.dist=m;persist();$('dlg').close();stage()}
 const distances=()=>open('Distance and lights',`<div class="dists">${DIST.map(x=>`<button data-dist="${x[0]}" aria-pressed="${x===known()}">${x[1]}<small>${x[2]}</small></button>`).join('')}</div><label for="dm"><b>Your own distance, in metres</b></label><div class="f"><input type="text" id="dm" inputmode="decimal" maxlength="6" placeholder="10 to 5000" value="${known()?'':Math.round(mix.dist)}"><button class="big" data-setdist>Set</button></div><p id="msg" class="note" role="status"></p><b>Lights</b><div style="display:flex;margin:6px 0">${seg('tree',['F1','One by one','All at once'],mix.start)}</div><p class="note">${['Formula 1: five red lights, one a second. Go when they all go out, 0.2 to 3 s later.','Drag tree: an amber every half second, then green.','Pro drag tree: three ambers together, green 0.4 s later.'][mix.start]}</p>${mix.start?'':`<b>Beeps</b><div style="display:flex;margin:6px 0">${seg('beep',['Off','On'],mix.beep)}</div>`}`);
-$('dg').onclick=openStrip;$('sx').onclick=leaveStrip;$('sa').onclick=()=>{buzz();stage()};$('sd').onclick=()=>distances();
+$('dg').onclick=openStrip;$('sx').onclick=leaveStrip;$('sa').onclick=()=>{const t=T?T[33]:0;if(!driverReady&&t<6){getReady();return}buzz();stage()};$('sd').onclick=()=>distances();
 
 // ---------- bench ----------
 const slot=k=>SL.find(s=>s[0]===k), toPos=(s,v)=>s[6]===1?Math.log(v/s[4])/Math.log(s[5]/s[4]):(v-s[4])/(s[5]-s[4]), toVal=(s,p)=>s[6]===2?Math.round(s[4]+(s[5]-s[4])*p):s[6]?s[4]*Math.pow(s[5]/s[4],p):s[4]+(s[5]-s[4])*p;

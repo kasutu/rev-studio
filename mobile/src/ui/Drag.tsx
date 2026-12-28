@@ -1,7 +1,7 @@
 // The drag strip: a Christmas tree, how far down the track you are, and the time slip.
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 import * as studio from '../studio';
 import { EIGHTH, live, QUARTER, THOUSAND, useStudio } from '../studio';
 import { Cell } from './Dash';
@@ -20,12 +20,13 @@ export function Tree({ wide }: { wide?: boolean }) {
       {[3, 4, 5].map(k => bulb('y' + k, big, amber(k), AMBER))}{bulb('g', big, t >= 6 && !foul, c.go)}{bulb('r', big, foul, c.hot)}</>}
   </View>;
 }
-/** The Formula 1 start: one board, five lights. They go red a second apart, then all out. */
-export function Gantry({ short }: { short?: boolean }) {
-  const t = useStudio(s => s.tree), foul = useStudio(s => s.foul), [w, setW] = useState(0), lit = t >= 3 && t < 6 && !foul ? Math.round((t - 3) * 10) + 1 : 0, d = Math.min(short ? 40 : 54, (w - 60) / 5);
-  return <View onLayout={e => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={foul ? 'Jump start' : lit ? `${lit} red lights` : t >= 6 ? 'Lights out' : 'Starting lights off'} style={{ height: short ? 56 : 78, borderRadius: 18, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' }}>
+/** The Formula 1 start: one board, five lights. They go red a second apart, then all out. Folded away until the driver is ready, and again after the start. */
+export function Gantry({ short, gap }: { short?: boolean; gap: number }) {
+  const t = useStudio(s => s.tree), foul = useStudio(s => s.foul), [w, setW] = useState(0), lit = t >= 3 && t < 6 && !foul ? Math.round((t - 3) * 10) + 1 : 0, d = Math.min(short ? 40 : 54, (w - 60) / 5), high = short ? 56 : 78;
+  const up = useStudio(s => s.board), still = useReducedMotion(), fold = useAnimatedStyle(() => { const to = (v: number) => withTiming(v, { duration: still ? 0 : 260 }); return { height: to(up ? high : 0), marginBottom: to(up ? 0 : -gap), opacity: to(up ? 1 : 0) }; });
+  return <Animated.View onLayout={e => setW(e.nativeEvent.layout.width)} accessibilityElementsHidden={!up} importantForAccessibility={up ? 'yes' : 'no-hide-descendants'} accessible={up} accessibilityRole="image" accessibilityLabel={foul ? 'Jump start' : lit ? `${lit} red lights` : t >= 6 ? 'Lights out' : 'Starting lights off'} style={[{ borderRadius: 18, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', overflow: 'hidden' }, fold]}>
     {w > 0 && [1, 2, 3, 4, 5].map(n => <View key={n} style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: n <= lit ? '#ff1a12' : '#26282a' }} />)}
-  </View>;
+  </Animated.View>;
 }
 export function Track() {
   const c = useColors(), far = useAnimatedStyle(() => ({ width: `${live.track.value * 100}%` as const }));
@@ -36,10 +37,10 @@ export function Slip() {
   return <View accessibilityLabel="Time slip" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 4 }}>{slip.map(t => <Cell key={t.n} t={t.v ? t : { ...t, v: '–' }} width="24.2%" faint={!t.v ? c.s2 : undefined} />)}</View>;
 }
 export function StripBar() {
-  const c = useColors(), dist = useStudio(s => s.mix.dist), done = useStudio(s => s.tree === 7 || s.foul), d = DISTANCES.find(x => Math.abs(x[0] - dist) < .5);
+  const c = useColors(), dist = useStudio(s => s.mix.dist), done = useStudio(s => s.tree === 7 || s.foul), ready = useStudio(s => s.ready), d = DISTANCES.find(x => Math.abs(x[0] - dist) < .5);
   return <View style={{ flexDirection: 'row', gap: 8 }}>
     <Button label="Distance and lights" onPress={() => studio.open('distance')} style={{ flex: 1.2 }}><Txt numberOfLines={1}>{d ? `${d[1]}, ${d[2]}` : Math.round(dist) + ' m'}</Txt></Button>
-    <Button label={done ? 'Race again' : 'Back to the line'} on={done} tone={c.go} ink={c.ongo} onPress={() => { studio.buzz(); studio.stage(); }} style={{ flex: 1 }} />
+    <Button label={done ? 'Race again' : ready ? 'Back to the line' : 'I’m ready'} on={done || !ready} tone={c.go} ink={c.ongo} onPress={() => { if (!ready && !done) { studio.ready(); return; } studio.buzz(); studio.stage(); }} style={{ flex: 1 }} />
     <Button label="Leave the drag strip" onPress={studio.leaveStrip} style={{ width: 46 }}><Icon name="close" color={c.ink} /></Button>
   </View>;
 }

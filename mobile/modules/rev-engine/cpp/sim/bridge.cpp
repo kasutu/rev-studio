@@ -540,7 +540,7 @@ void stopwatch(double dt) {
 enum Lights { Off, PreStaged, Staged, Amber1, Amber2, Amber3, Green, Done };
 constexpr double ROLLOUT = 0.3048, SPLIT[4] = {18.288, 100.584, 201.168, 304.8};       // 60 ft, 330 ft, 1/8 mile, 1000 ft
 struct Strip {
-    int lights = Off, tree = 0, reds = 0; bool foul = false, left = false;
+    int lights = Off, tree = 0, reds = 0; bool foul = false, left = false, held = false;
     double roll() const { return tree == 2 ? 0 : ROLLOUT; }
     double finish = 402.336, wait = 0, clock = 0, gone = 0, react = 0, et = 0, trap = 0, split[4]{};
 } strip;
@@ -550,10 +550,12 @@ void stripOff() { strip = Strip(); }
 // 2: the Formula 1 start, as the FIA's recommended light signals have it: five reds a second apart, then all out after
 // a delay of 0.2 to 3.0 s.
 // There the reaction is the driver's own: it ends when the gas is on and brake and clutch are let go. Under red that is a jump start.
+// Add 4 to tree and the lights stay off until the driver is ready: metres -1 says so.
 API(fo_race) void fo_race(double metres, int tree) {
+    if (metres < 0) { if (strip.held) { strip.held = false; strip.wait = 0.8; } return; }
     strip = Strip(); Engine& e = *eng; luck.s = (luck.s * 31 + static_cast<uint32_t>(e.thetaDeg * 1e4)) | 1;     // no two countdowns alike
     if (!(metres > 0) || e.spec.propeller) return;
-    strip.finish = std::max(5.0, std::min(20000.0, metres)); strip.tree = tree; strip.lights = PreStaged; strip.wait = 1.2;
+    strip.finish = std::max(5.0, std::min(20000.0, metres)); strip.tree = tree & 3; strip.held = tree & 4; strip.lights = PreStaged; strip.wait = 1.2;
     const bool foot = e.clutchTarget > 0.5; backwards = false; e.vel = e.wheel = 0; e.queued = 0; e.locked = false; clearWatch();
     if (e.shifting || e.gear > 1 || !foot) { e.shifting = false; e.gear = e.shiftTo = 0; e.bite = 1; }
 }
@@ -564,7 +566,7 @@ void dragStrip(double dt) {
     if (s.lights < Amber1) {
         // The tree waits for the driver: in 1st, engine running. Until the car is staged, the brakes hold it.
         const double early = s.tree == 2 ? 5.6 : s.tree ? 0.4 : 1.5;
-        const bool ready = e.gear > 0 && !backwards && !e.shifting && e.ignition;
+        const bool ready = !s.held && e.gear > 0 && !backwards && !e.shifting && e.ignition;
         if (s.lights == PreStaged || foot < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }
         else if (s.gone += e.vel * dt, gone()) { s.left = s.foul = true; s.lights = Green; s.react = -s.clock - early; s.clock = s.react; return; }      // left before the lights even started
         s.lights = ready && s.wait <= 0 ? Staged : PreStaged;
