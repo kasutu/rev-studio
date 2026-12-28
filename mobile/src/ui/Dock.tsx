@@ -1,5 +1,5 @@
 // Pedals and shifters. They read raw touches, so every thumb works at the same time.
-import { Canvas, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Circle, Path, Skia } from '@shopify/react-native-skia';
 import { useMemo, useRef, useState } from 'react';
 import { GestureResponderEvent, StyleProp, View, ViewStyle } from 'react-native';
 import Animated, { SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
@@ -86,21 +86,22 @@ function Gate({ flex }: { flex: number }) {
   </View>;
 }
 
-/** One thumb for everything: up is gas, right brakes, left is the clutch, down backs up. The corners mix two of them. */
+/** One thumb for everything: up is gas, right brakes, left is the clutch, down backs up. The corners mix two of them. The plate is round and as big as the space the pedals had. */
 function Joystick({ flex, clutch, back }: { flex: number; clutch: boolean; back: boolean }) {
-  const c = useColors(), [box, setBox] = useState({ w: 0, h: 0 }), { w, h } = box, r = Math.min(w, h) / 2, x = useSharedValue(0), y = useSharedValue(0), knob = Math.max(26, Math.min(36, r * .4));
-  const at = (p: P, down = false) => { const m = Math.min(p.w, p.h) / 2, a = clamp((p.x - p.w / 2) / m, -1, 1), b = clamp((p.y - p.h / 2) / m, -1, 1); x.value = a; y.value = b; studio.joyTo(a, b, down); };
+  const c = useColors(), [box, setBox] = useState({ w: 0, h: 0 }), { w, h } = box, r = Math.max(0, Math.min(w, h) / 2 - 6), x = useSharedValue(0), y = useSharedValue(0), knob = r * .36, side = Math.max(0, w / 2 - r) + r * .08, end = Math.max(0, h / 2 - r) + r * .1;
+  const at = (p: P, down = false) => { const m = Math.max(1, Math.min(p.w, p.h) / 2 - 6); let a = (p.x - p.w / 2) / m, b = (p.y - p.h / 2) / m; const l = Math.max(1, Math.hypot(a, b)); a /= l; b /= l; x.value = a; y.value = b; studio.joyTo(a, b, down); };
   const finger = useFinger({ down: p => at(p, true), move: p => at(p), up: () => { x.value = y.value = 0; studio.joyUp(); } });
-  const parts = useMemo(() => { const a = w / 2, b = h / 2, tri = (d: string) => Skia.Path.MakeFromSVGString(d)!; return w ? { up: tri(`M${a} ${b}L${a - w} ${b - w}H${a + w}Z`), right: tri(`M${a} ${b}L${a + w} ${b - w}V${b + w}Z`), down: tri(`M${a} ${b}L${a - w} ${b + w}H${a + w}Z`), left: tri(`M${a} ${b}L${a - w} ${b - w}V${b + w}Z`), lines: tri(`M${a - r} ${b - r}L${a + r} ${b + r}M${a - r} ${b + r}L${a + r} ${b - r}`) } : null; }, [w, h]);
-  const dot = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * (r - 14) }, { translateY: y.value * (r - 14) }] })), dim = (v: SharedValue<number>) => useDerivedValue(() => v.value * .85);
+  const parts = useMemo(() => { const a = w / 2, b = h / 2, k = r * Math.SQRT1_2, svg = (d: string) => Skia.Path.MakeFromSVGString(d)!, part = (x0: number, y0: number, x1: number, y1: number) => svg(`M${a} ${b}L${a + x0} ${b + y0}A${r} ${r} 0 0 1 ${a + x1} ${b + y1}Z`); return r ? { up: part(-k, -k, k, -k), right: part(k, -k, k, k), down: part(k, k, -k, k), left: part(-k, k, -k, -k), lines: svg(`M${a - k} ${b - k}L${a + k} ${b + k}M${a - k} ${b + k}L${a + k} ${b - k}`) } : null; }, [w, h]);
+  const dot = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * (r - knob) }, { translateY: y.value * (r - knob) }] })), dim = (v: SharedValue<number>) => useDerivedValue(() => v.value * .85);
   const gas = dim(live.gas), brake = dim(live.brake), left = dim(live.clutch), down = dim(live.reverse), up = useDerivedValue(() => live.reverse.value > 0 ? 0 : gas.value);
-  const name = (text: string, style: ViewStyle) => <View pointerEvents="none" style={[{ position: 'absolute' }, style]}><Txt allowFontScaling={false} size={14}>{text}</Txt></View>;
+  const name = (text: string, style: ViewStyle) => r > 62 && <View pointerEvents="none" style={[{ position: 'absolute' }, style]}><Txt allowFontScaling={false} size={13}>{text}</Txt></View>;
   return <View {...finger} onLayout={e => { finger.onLayout(e); const { width, height } = e.nativeEvent.layout; setBox({ w: width, h: height }); }} accessible accessibilityRole="adjustable" accessibilityLabel={'Joystick. Up is gas, right is brake' + (clutch ? ', left is clutch' : '') + (back ? ', down is reverse' : '')} accessibilityActions={[{ name: 'increment', label: 'Gas' }, { name: 'decrement', label: 'Brake' }]}
     onAccessibilityAction={e => { studio.joyTo(e.nativeEvent.actionName === 'decrement' ? 1 : 0, e.nativeEvent.actionName === 'decrement' ? 0 : -1, true); setTimeout(studio.joyUp, 900); }} style={{ flex, borderRadius: 18, backgroundColor: c.s1, overflow: 'hidden' }}>
     {parts && <Canvas style={{ position: 'absolute', width: w, height: h }} pointerEvents="none">
+      <Circle cx={w / 2} cy={h / 2} r={r} color={c.bg} />
       <Path path={parts.up} color={c.hot} opacity={up} /><Path path={parts.right} color={c.dim} opacity={brake} />{clutch && <Path path={parts.left} color={c.go} opacity={left} />}{back && <Path path={parts.down} color={c.dim} opacity={down} />}
       <Path path={parts.lines} style="stroke" strokeWidth={1.5} color={c.s2} /></Canvas>}
-    {name('Gas', { top: 5, left: 0, right: 0, alignItems: 'center' })}{name('Brake', { right: 9, top: 0, bottom: 0, justifyContent: 'center' })}{clutch && name('Clutch', { left: 9, top: 0, bottom: 0, justifyContent: 'center' })}{back && name('Reverse', { bottom: 5, left: 0, right: 0, alignItems: 'center' })}
+    {name('Gas', { top: end, left: 0, right: 0, alignItems: 'center' })}{name('Brake', { right: side, top: 0, bottom: 0, justifyContent: 'center' })}{clutch && name('Clutch', { left: side, top: 0, bottom: 0, justifyContent: 'center' })}{back && name('Reverse', { bottom: end, left: 0, right: 0, alignItems: 'center' })}
     <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={[{ width: 2 * knob, height: 2 * knob, borderRadius: knob, backgroundColor: c.ink }, dot]} /></View>
   </View>;
 }

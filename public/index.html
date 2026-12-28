@@ -77,11 +77,14 @@ a{color:inherit}
 [data-mode=auto] #gas{flex:1.7}[data-mode=paddle] #gas{flex:1.5}[data-mode=manual] :is(#clutch,#brake){flex:.85}[data-mode=manual] #gas{flex:1.1}[data-mode=manual] #gate{flex:2.1}[data-mode=manual].wide #gate{flex:2.7}
 /* one thumb for everything */
 body.joy #joy{display:block;flex:2.1}body.joy :is(#clutch,#brake,#gas){display:none!important}body.joy[data-mode=manual]:not(.seq) #joy{flex:1.35}body.joy[data-mode=manual] #gate{flex:1}body.joy.wide[data-mode=manual] #gate{flex:1.25}
-#joy{position:relative;overflow:hidden;border-radius:18px;background:var(--s1);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-#joy svg{position:absolute;inset:0;width:100%;height:100%}#joy line{stroke:var(--s2);stroke-width:1.5}#joy polygon{opacity:0}#jg{fill:var(--hot)}#jb,#jr{fill:var(--dim)}#jc{fill:var(--go)}
-#joy span{position:absolute;font-size:14px;font-weight:600;line-height:18px}#joy .u{top:6px;left:0;right:0;text-align:center}#joy .d{bottom:6px;left:0;right:0;text-align:center}#joy .l{left:9px;top:calc(50% - 9px)}#joy .r{right:9px;top:calc(50% - 9px)}
+#joy{position:relative;border-radius:18px;background:var(--s1);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;container-type:size}
+/* a round plate, as big as the space the pedals had */
+#jp{--d:calc(min(100cqw,100cqh) - 12px);position:absolute;left:50%;top:50%;width:var(--d);height:var(--d);transform:translate(-50%,-50%);border-radius:50%;background:var(--bg)}
+#jp svg{display:block;width:100%;height:100%}#jp line{stroke:var(--s2);stroke-width:1.5;vector-effect:non-scaling-stroke}#jp path{opacity:0}#jg{fill:var(--hot)}#jb,#jr{fill:var(--dim)}#jc{fill:var(--go)}
+#jp span{position:absolute;font-size:13px;font-weight:600;line-height:18px;letter-spacing:-.01em}#jp .u{top:5%;left:0;right:0;text-align:center}#jp .d{bottom:5%;left:0;right:0;text-align:center}#jp .l{left:4%;top:calc(50% - 9px)}#jp .r{right:4%;top:calc(50% - 9px)}
 body:not([data-mode=manual]) #joy :is(.l,#jc),.drag #joy :is(.d,#jr){display:none}
-#jk{position:absolute;left:50%;top:50%;width:68px;height:68px;margin:-34px;border-radius:50%;background:var(--ink);transform:translate(var(--x,0),var(--y,0))}
+@container (max-width:135px) or (max-height:135px){#jp span{display:none}}
+#jk{position:absolute;left:32%;top:32%;width:36%;height:36%;border-radius:50%;background:var(--ink)}
 [data-mode=manual] #dock{height:clamp(150px,25vh,210px)}
 
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(100%,560px);max-width:none;max-height:88%;margin:auto auto 0;border-radius:18px 18px 0 0;overflow:auto;overscroll-behavior:contain}
@@ -203,8 +206,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 /* short phones: gear changes need the room more than the firing order does */
 @media(max-width:559px) and (max-height:739px){body:not(.tune):is([data-mode=manual],[data-mode=paddle]) #eng{display:none}body:not(.tune):is([data-mode=manual],[data-mode=paddle]) #dock{height:clamp(150px,36vh - 82px,200px)}}
 @media(max-width:559px){#tabs button{padding:0 4px;font-size:14px}body.drag #gof{display:none}body.joy:not(.tune) #dock{height:clamp(150px,36vh - 82px,250px)}}
-@media(min-width:900px) and (min-height:561px){#jk{width:54px;height:54px;margin:-27px}}
-@media(max-width:559px) and (max-height:739px){body.joy:not(.tune) #eng{display:none}#jk{width:54px;height:54px;margin:-27px}}
+@media(min-width:900px) and (min-height:561px){body.joy:not(.tune) #eng{display:none}body.joy #dock,body.joy:not(.tune) #dock{height:196px}}
+@media(max-width:559px) and (max-height:739px){body.joy:not(.tune) #eng{display:none}body.joy:not(.tune) #dock{height:176px}}
 /* phone on its side: dash left, pedals right */
 @media(max-height:560px) and (min-width:560px){
  body,body:not(.tune){grid-template:minmax(0,1fr)/minmax(0,1.350fr) minmax(0,1fr);grid-template-areas:"stage dock";justify-content:stretch}
@@ -264,7 +267,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
  <button class="pad" id="clutch"><i></i><span>Clutch</span></button>
  <button class="pad" id="brake"><i></i><span>Brake</span></button>
  <button class="pad" id="gas"><i></i><span>Gas</span></button>
- <div id="joy" role="group" aria-label="Joystick. Up is gas, right is brake, left is clutch, down is reverse"><svg aria-hidden="true"><svg x="50%" y="50%" overflow="visible"><polygon id="jg" points="0,0 -3000,-3000 3000,-3000"/><polygon id="jb" points="0,0 3000,-3000 3000,3000"/><polygon id="jr" points="0,0 3000,3000 -3000,3000"/><polygon id="jc" points="0,0 -3000,3000 -3000,-3000"/><line x1="-3000" y1="-3000" x2="3000" y2="3000"/><line x1="-3000" y1="3000" x2="3000" y2="-3000"/></svg></svg><span class="u">Gas</span><span class="r">Brake</span><span class="d">Reverse</span><span class="l">Clutch</span><div id="jk"></div></div>
+ <div id="joy" role="group" aria-label="Joystick. Up is gas, right is brake, left is clutch, down is reverse"><div id="jp"><svg viewBox="-100 -100 200 200" aria-hidden="true"><path id="jg" d="M0 0L-70.7 -70.7A100 100 0 0 1 70.7 -70.7Z"/><path id="jb" d="M0 0L70.7 -70.7A100 100 0 0 1 70.7 70.7Z"/><path id="jr" d="M0 0L70.7 70.7A100 100 0 0 1 -70.7 70.7Z"/><path id="jc" d="M0 0L-70.7 70.7A100 100 0 0 1 -70.7 -70.7Z"/><line x1="-70.7" y1="-70.7" x2="70.7" y2="70.7"/><line x1="-70.7" y1="70.7" x2="70.7" y2="-70.7"/></svg><span class="u">Gas</span><span class="r">Brake</span><span class="d">Reverse</span><span class="l">Clutch</span><div id="jk"></div></div></div>
  <div id="paddles"><button id="up" aria-label="Gear up">+</button><button id="down" aria-label="Gear down">−</button></div>
  <div id="stick" role="group" aria-label="Sequential gear stick"><button id="sdn" aria-label="Gear down">− push</button><button id="sup" aria-label="Gear up">+ pull</button><div id="knob" aria-hidden="true">N</div></div>
  <div id="gate" role="group" aria-label="Gear lever"></div>
@@ -674,7 +677,7 @@ var latched=false,clutchOut=false,picked=false;
 function side(){const c=document.body.classList;c.toggle('seq',!mix.stick);c.toggle('jon',!!mix.joy);c.toggle('joy',!!mix.joy&&drives(mode));c.toggle('wide',!!B&&gearsN()>7);$('jt').setAttribute('aria-label',mix.joy?'Use pedals':'Use a joystick')}
 // The joystick: up is gas, right is brake, left is clutch, down is reverse. Corners give two at once.
 var joyAt=null,joyR=0,joyBack=false,joyAsk=0;
-const much=v=>clamp((v-.12)/.73,0,1);
+const much=v=>clamp((v-.12)/.58,0,1);   // full at 0.7, so a corner on the rim gives all of both
 function setJoy(v){mix.joy=v;joyUp();persist();side();gate()}
 function joyUp(){joyAt=null;joyR=0;gasV=brakeV=0;if(clutch)clutchOut=true;$('jk').style.transform='';pedals()}
 function joyTick(){if(!joyAt)return;let g=much(-joyAt.y),b=much(joyAt.x);const back=much(joyAt.y),c=mode==='manual'?much(-joyAt.x):0,gear=T?T[8]:0,slow=!T||T[3]<3,t=performance.now();
@@ -683,7 +686,7 @@ function joyTick(){if(!joyAt)return;let g=much(-joyAt.y),b=much(joyAt.x);const b
  else if(g&&gear<0&&joyBack){if(slow)ask(1);else b=Math.max(b,g);g=0}
  if(gear>0&&!back)joyBack=false;
  if(g!==gasV||b!==brakeV||c!==clutch||back!==joyR){gasV=g;brakeV=b;clutch=c;joyR=back;if(c>.5)picked=false;pedals()}}
-{const el=$('joy');let id=null;const at=e=>{const r=el.getBoundingClientRect(),m=Math.min(r.width,r.height)/2,x=clamp((e.clientX-r.left-r.width/2)/m,-1,1),y=clamp((e.clientY-r.top-r.height/2)/m,-1,1);joyAt={x,y};$('jk').style.transform=`translate(${x*(m-14)}px,${y*(m-14)}px)`;joyTick()};
+{const el=$('joy');let id=null;const at=e=>{const r=$('jp').getBoundingClientRect(),m=r.width/2;let x=(e.clientX-r.left)/m-1,y=(e.clientY-r.top)/m-1;const l=Math.max(1,Math.hypot(x,y));x/=l;y/=l;joyAt={x,y};$('jk').style.transform=`translate(${x*m*.64}px,${y*m*.64}px)`;joyTick()};
  el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;el.setPointerCapture(id);clearTimeout(blipT);boot();clutchOut=latched=false;sayT=0;at(e);if(joyAt.y<-.12&&T&&!T[18]&&!busy&&!(mode==='manual'&&mix.real))send({power:1})});
  el.addEventListener('pointermove',e=>{if(e.pointerId===id)at(e)});
  for(const n of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(n,e=>{if(e.pointerId!==id)return;id=null;joyUp()});

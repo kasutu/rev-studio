@@ -20,7 +20,7 @@ const started = boot();
 const Awake = () => { useKeepAwake(); return null; };
 
 function Studio() {
-  const c = useColors(), pad = useSafeAreaInsets(), { width, height } = useWindowDimensions(), tune = useStudio(s => s.tune), on = useStudio(s => s.on), man = useStudio(s => s.mode === 'manual' || s.mode === 'paddle' || (s.mix.joy === 1 && s.mode === 'auto')), drag = useStudio(s => s.drag);
+  const c = useColors(), pad = useSafeAreaInsets(), { width, height } = useWindowDimensions(), tune = useStudio(s => s.tune), on = useStudio(s => s.on), man = useStudio(s => s.mode === 'manual' || s.mode === 'paddle' || (s.mix.joy === 1 && s.mode === 'auto')), stick = useStudio(s => s.mix.joy === 1 && (s.mode === 'manual' || s.mode === 'paddle' || s.mode === 'auto')), drag = useStudio(s => s.drag);
   const h = height - pad.top - pad.bottom, side = width > height, short = h < 700;
   const edge = { paddingTop: pad.top + (side ? 6 : 4), paddingBottom: Math.max(pad.bottom, 10), paddingLeft: Math.max(pad.left, 12), paddingRight: Math.max(pad.right, 12) };
   const bar = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Meter tight={tune || (!side && width < 400)} /><Tools tune={tune} /></View>;
@@ -39,7 +39,7 @@ function Studio() {
         <Top short={short} /><ShiftLights /><Cluster flat={tune} />
         {!tune && !(short && man) && <FiringOrder />}{!tune && <Numbers />}
         {bar}<Modes />{tune && <Tune />}
-        <Dock height={tune ? Math.min(150, Math.max(108, h * .17)) : man ? Math.min(210, Math.max(150, h * .24)) : Math.min(230, Math.max(112, h * .25))} /></View>}
+        <Dock height={tune ? Math.min(150, Math.max(108, h * .17)) : man || stick ? Math.min(stick ? 230 : 210, Math.max(stick ? 176 : 150, h * .24)) : Math.min(230, Math.max(112, h * .25))} /></View>}
     <Sheets />
   </View>;
 }

@@ -111,7 +111,7 @@ const wake = () => { clearTimeout(blipT); start(); if (st.started && !T[18] && l
 // The joystick: up is gas, right is brake, left is clutch, down is reverse. Corners give two at once.
 export function joyTo(x: number, y: number, down = false) { if (down) { if (y < -.12) wake(); else start(); clutchOut = latched = false; sayUntil = 0; } joy = { x, y }; joyTick(); }
 export function joyUp() { joy = null; gas = brake = 0; live.reverse.value = 0; if (clutch) clutchOut = true; pedals(); }
-const much = (v: number) => clamp((v - .12) / .73, 0, 1);
+const much = (v: number) => clamp((v - .12) / .58, 0, 1);
 function joyTick() {
   if (!joy) return;
   let g = much(-joy.y), b = much(joy.x), back = much(joy.y); const c = st.mode === 'manual' ? much(-joy.x) : 0, gear = T[8] || 0, slow = T[3] < 3, t = time();
