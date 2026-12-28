@@ -1,5 +1,6 @@
-# Push a version tag to publish the Android app as a GitHub release: git tag v1.0.0-beta.2 && git push origin v1.0.0-beta.2
-# A tag with a dash in it is marked as a pre-release. These are test builds: the store version is built with EAS, see mobile/store/README.md.
+# Publish a release on GitHub with a new version tag, or push the tag: git tag v1.0.0-beta.2 && git push origin v1.0.0-beta.2
+# This builds the Android app and attaches it. A tag with a dash in it is marked as a pre-release.
+# These are test builds: the store version is built with EAS, see mobile/store/README.md.
 name: Release
 on:
   push:
@@ -29,5 +30,8 @@ jobs:
         run: |
           APK="rev-studio-${TAG#v}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK"
-          PRE=(); if [[ "$TAG" == *-* ]]; then PRE=(--prerelease); fi
-          gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --verify-tag "${PRE[@]}" --title "Rev Studio ${TAG#v} (Android)" --notes-file ../.github/release-notes.md
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            PRE=(); if [[ "$TAG" == *-* ]]; then PRE=(--prerelease); fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag "${PRE[@]}" --title "Rev Studio ${TAG#v} (Android)" --notes-file ../.github/release-notes.md
+          fi
+          gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
