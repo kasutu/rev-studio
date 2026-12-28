@@ -5,31 +5,31 @@ appId: com.kasutu.revstudio
     clearState: true
 - extendedWaitUntil: { visible: 'Start engine', timeout: 60000 }
 - takeScreenshot: 1-open
-- tapOn: 'Start engine'
+- tapOn: { text: 'Start engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - extendedWaitUntil: { visible: 'Stop engine', timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 2-idle
-- tapOn: 'Auto'
-- tapOn: 'Rev'
-- tapOn: 'Hold the gas'
-- tapOn: 'Gas'
+- tapOn: { text: 'Auto', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Rev', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Hold the gas', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Gas', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd: { timeout: 1500 }
 - takeScreenshot: 3-rev
-- tapOn: 'Let go of the gas'
-- tapOn: 'Demo'
+- tapOn: { text: 'Let go of the gas', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Demo', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd: { timeout: 9000 }
 - takeScreenshot: 4-drive
-- tapOn: 'Tune the engine'
-- tapOn: 'Straight pipe'
+- tapOn: { text: 'Tune the engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Straight pipe', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - takeScreenshot: 5-tune
-- tapOn: 'Cylinders'
-- tapOn: 'More cylinders'
+- tapOn: { text: 'Cylinders', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'More cylinders', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: 6-cylinders
-- tapOn: 'Close tuning'
-- tapOn: 'Next engine'
+- tapOn: { text: 'Close tuning', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Next engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertVisible: 'Stop engine'
-- tapOn: '.*All engines'
+- tapOn: { text: '.*All engines', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
 - waitForAnimationToEnd
 - takeScreenshot: 7-engines

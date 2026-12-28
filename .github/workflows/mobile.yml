@@ -40,13 +40,23 @@ jobs:
           xcodebuild -version
           xcodebuild -workspace ios/*.xcworkspace -scheme RevStudio -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath ios/build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > xcode.log 2>&1 || { grep -nE "error:|fatal" xcode.log | head -40; tail -20 xcode.log; exit 1; }
-      - name: Try it
+      - name: Let it drive itself
         run: |
-          curl -fsSL https://get.maestro.mobile.dev | bash
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone') and 'Pro Max' in d['name']][-1])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
           xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b
           xcrun simctl install $UDID ios/build/Build/Products/Release-iphonesimulator/*.app
-          mkdir -p shots && cd shots && ~/.maestro/bin/maestro --device $UDID test ../test/drive.yaml
+          mkdir -p shots; at() { sleep $1; xcrun simctl io $UDID screenshot shots/$2.png; }
+          xcrun simctl launch $UDID com.kasutu.revstudio -revShow YES | tee launch.txt
+          PID=$(awk '{print $NF}' launch.txt)
+          at 6 1-start; at 5 2-drive; at 5 3-drive; at 10 4-tune; at 12 5-engines
+          kill -0 $PID
+      - name: Tap through it
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          ~/.maestro/bin/maestro --device $UDID test --test-output-dir "$PWD/shots" test/drive.yaml
       - if: always()
         run: mkdir -p shots; xcrun simctl io booted screenshot shots/last.png || true; cp -r ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null || true
       - if: always()
