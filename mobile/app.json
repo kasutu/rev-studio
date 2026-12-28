@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Rev Studio",
+    "slug": "rev-studio",
+    "scheme": "revstudio",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "bundleIdentifier": "com.kasutu.revstudio",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.kasutu.revstudio",
+      "adaptiveIcon": {
+        "backgroundColor": "#d4202a",
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 160, "backgroundColor": "#eff1f1", "dark": { "image": "./assets/splash.png", "backgroundColor": "#0e0f10" } }],
+      "expo-font",
+      "expo-sharing"
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+# https://maestro.mobile.dev  Run with: maestro test test/drive.yaml
+appId: com.kasutu.revstudio
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: 'Start engine', timeout: 60000 }
+- takeScreenshot: 1-open
+- tapOn: { text: 'Start engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- extendedWaitUntil: { visible: 'Stop engine', timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 2-idle
+- tapOn: { text: 'Auto', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Rev', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Hold the gas', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Gas', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: 3-rev
+- tapOn: { text: 'Let go of the gas', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Demo', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd: { timeout: 9000 }
+- takeScreenshot: 4-drive
+- tapOn: { text: 'Tune the engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Straight pipe', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- takeScreenshot: 5-tune
+- tapOn: { text: 'Cylinders', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'More cylinders', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 6-cylinders
+- tapOn: { text: 'Close tuning', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'Next engine', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: 'Stop engine'
+- tapOn: { text: 'Use a joystick', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: 'H-gate', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- takeScreenshot: 8-joystick
+- tapOn: { text: 'Drag strip', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 9-drag
+- tapOn: { text: 'Leave the drag strip', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- tapOn: { text: '.*All engines', waitToSettleTimeoutMs: 300, retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- takeScreenshot: 7-engines

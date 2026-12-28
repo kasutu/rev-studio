@@ -1,11 +1,11 @@
-// Serves the studio: three fixed files, compressed once at start.
+// Serves the studio: a few fixed files, compressed once at start.
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const load = (name, type) => {
   const raw = fs.readFileSync(path.join(__dirname, 'public', name));
   return { type, raw, gz: zlib.gzipSync(raw, { level: 9 }), tag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' };
 };
 const index = load('index.html', 'text/html; charset=utf-8');
-const files = { '/': index, '/index.html': index, '/engine.js': load('engine.js', 'text/javascript; charset=utf-8'), '/LICENSE.txt': load('LICENSE.txt', 'text/plain; charset=utf-8') };
+const files = { '/': index, '/index.html': index, '/engine.js': load('engine.js', 'text/javascript; charset=utf-8'), '/privacy.html': load('privacy.html', 'text/html; charset=utf-8'), '/LICENSE.txt': load('LICENSE.txt', 'text/plain; charset=utf-8') };
 for (const n of ['engine-32.wasm', 'engine-24.wasm']) files['/' + n] = load(n, 'application/wasm');                   // lighter engines for slow devices
 http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
