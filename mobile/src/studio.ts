@@ -118,7 +118,7 @@ function joyTick() {
   live.reverse.value = back;
   const ask = (q: number) => { if (t < joyAsk) return; joyAsk = t + 500; send('pedals', 0, brake, c); send('gear', q, 0); gearT = t + 400; put({ lever: q }); buzz(); };
   if (back) {
-    if (!drives(st.mode) || st.drag) { if (t > joyAsk) { joyAsk = t + 1500; say(st.drag ? 'No reverse on the strip' : 'Pick a driving mode for reverse'); } }
+    if (!drives(st.mode)) { if (t > joyAsk) { joyAsk = t + 1500; say('Pick a driving mode for reverse'); } }
     else if (gear < 0) g = back;                                         // already backing up
     else if (!slow) b = Math.max(b, back);                               // stop first, then go back
     else { joyBack = true; ask(-1); }
@@ -155,7 +155,7 @@ export function pickMode(m: Mode, stick?: number) {
 }
 const gearNow = () => time() < gearT ? st.lever : T[8] || 0;
 export function engage(q: number) {
-  if (q === st.lever || (q < 0 && st.drag)) return;
+  if (q === st.lever) return;
   start(); clearTimeout(pickT); nope = false; sayUntil = 0; gearT = time() + 900; put({ lever: q, bad: false }); buzz();
   send('pedals', gas, brake, clutch); send('gear', q, st.mix.stick ? 1 : 2);
 }
@@ -169,11 +169,10 @@ export function shift(d: 1 | -1) {
   if (spec().prop) return; start();
   if (st.mode === 'manual') {
     nope = false; const g = gearNow();
-    if (!st.mix.stick && d < 0 && g === 1 && T[3] > 8) { say('Already in 1st'); return; }
-    engage(clamp(g + d, st.drag ? 0 : -1, gearsOf(st))); return;
+    if (!st.mix.stick && !st.drag && d < 0 && g === 1 && T[3] > 8) { say('Already in 1st'); return; }
+    engage(clamp(g + d, -1, gearsOf(st))); return;
   }
   if (st.mode !== 'paddle') setMode('paddle');
-  if (st.drag && d < 0 && T[8] <= 1) return;
   buzz(); send('shift', d);
 }
 
@@ -361,7 +360,7 @@ function frame() {
     const slip = Math.abs(d[10]) > .3 && d[3] > 1, man = st.mode === 'manual', stick = st.mix.stick, early = st.drag && d[34] > 0 && d[33] === 6;
     put({ tone: late || low || early || d[13] || slip ? 'hot' : up ? 'go' : '',
       say: !st.started ? '' : early ? (st.mix.start ? 'Red light: ' : 'Jump start: ') + Math.abs(d[36]).toFixed(2) + ' s too early' : late ? 'Shift up!' : up ? 'Sweet spot: shift to ' + (g + 1) : low ? 'Shift down to ' + (g - 1) : man && clutch > .5 ? (picked ? 'Let the clutch out' : stick ? 'Pick a gear' : g > 0 ? 'Pull for up, push for down' : g ? 'Pull for neutral' : 'Pull for 1st, push for reverse')
-        : !loadedOnce ? 'Starting' : !d[18] ? (man && st.mix.real && g ? 'Stalled: clutch in, restart' : 'Engine off') : d[12] ? 'Starting' : d[14] ? 'Launch: let go of the brake' : d[13] ? 'Limiter' : st.drag && d[33] < 6 ? (!st.ready && (g || !man) ? 'Tap I’m ready to start the lights' : d[33] >= 2 && !st.mix.start ? '' : d[33] === 2 ? 'Staged. Go on green' : d[33] > 2 ? 'Ready' : g ? 'Rolling up to the line' : man ? 'Clutch in, then 1st' : 'Rolling up to the line') : slip ? (d[10] > 0 ? 'Wheelspin' : 'Wheels locking') : man && !g ? (stick ? 'Clutch in to pick a gear' : 'Clutch in, pull for 1st') : '' });
+        : !loadedOnce ? 'Starting' : !d[18] ? (man && st.mix.real && g ? 'Stalled: clutch in, restart' : 'Engine off') : d[12] ? 'Starting' : d[14] ? 'Launch: let go of the brake' : d[13] ? 'Limiter' : st.drag && d[33] < 6 ? (!st.ready ? 'Tap I’m ready to start the lights' : !g ? 'In neutral' : d[33] >= 2 && !st.mix.start ? '' : d[33] === 2 ? 'Staged. Go on green' : d[33] > 2 ? 'Ready' : 'Rolling up to the line') : slip ? (d[10] > 0 ? 'Wheelspin' : 'Wheels locking') : man && !g ? (stick ? 'Clutch in to pick a gear' : 'Clutch in, pull for 1st') : '' });
   }
 }
 /** For tests in a browser. */

@@ -108,10 +108,10 @@ function Joystick({ flex, clutch, back }: { flex: number; clutch: boolean; back:
 
 /** Left to right as in a car: clutch, brake, gas, and the shifter on the far right. */
 export function Dock({ height }: { height?: number }) {
-  const mode = useStudio(s => s.mode), seq = useStudio(s => s.mix.stick === 0), joy = useStudio(s => s.mix.joy === 1), held = useStudio(s => s.holding), drag = useStudio(s => s.drag), wide = useStudio(s => studio.gearsOf(s) > 7), man = mode === 'manual', drive = studio.drives(mode);
+  const mode = useStudio(s => s.mode), seq = useStudio(s => s.mix.stick === 0), joy = useStudio(s => s.mix.joy === 1), held = useStudio(s => s.holding), wide = useStudio(s => studio.gearsOf(s) > 7), man = mode === 'manual', drive = studio.drives(mode);
   return <View style={{ flexDirection: 'row', gap: 8, height, flex: height ? undefined : 1 }}>
     {!drive && <Button label={held ? 'Let go of the gas' : 'Hold the gas'} on={held} text={held ? 'Let\ngo' : 'Hold\ngas'} onPress={studio.hold} style={{ width: 74, borderRadius: 18 }} />}
-    {joy && drive ? <Joystick flex={man && !seq ? 1.35 : 2.1} clutch={man} back={!drag} /> : <>
+    {joy && drive ? <Joystick flex={man && !seq ? 1.35 : 2.1} clutch={man} back /> : <>
       {man && <Clutch flex={.85} />}
       {drive && <Brake flex={man ? .85 : 1} />}
       <Gas flex={man ? 1.1 : mode === 'auto' ? 1.7 : mode === 'paddle' ? 1.5 : 1} /></>}

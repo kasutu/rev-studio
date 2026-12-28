@@ -81,6 +81,7 @@ static double readExtra(const EngineSpec& s, int i) { return KNOB[i].field ? s.*
 
 // Reverse. A car backing up behaves like one in 1st, seen from behind, so the simulation runs 1st and only the sign is kept here.
 bool backwards = false;
+bool onStrip();
 constexpr double STOPPED = 1.0;                                                   // m/s: slower than this, the direction may change
 API(fo_init) int fo_init() { stock = makeEngines(); addCars(stock); studio = std::make_unique<Studio>(); return static_cast<int>(stock.size()); }
 
@@ -296,7 +297,8 @@ API(fo_shift)   int  fo_shift(int dir) {
     if (backwards && in) return dir > 0 ? toGear(0, 0) : 1;                        // R, N, 1, 2: reverse sits below neutral
     if (dir < 0 && !in) return toGear(-1, 0);
     if (backwards && dir > 0) return toGear(1, 0);
-    return static_cast<int>(eng->userShift(dir));
+    const int r = static_cast<int>(eng->userShift(dir));
+    return r == static_cast<int>(Engine::Shift::TooFast) && onStrip() ? toGear(eng->gear + dir, 0) : r;
 }
 // Puts the lever straight into a gear, -1 is reverse. 0 = done, 1 = already there, 2 = would over-rev, 3 = needs the clutch,
 // 4 = the car has to stop first.
@@ -311,7 +313,7 @@ int toGear(int to, int real) {
     const bool foot = e.clutchTarget > 0.5;
     if (to && (real == 1 || (real == 2 && (turn || e.gear == 0))) && !foot && (e.omega > 1 || e.vel > 0.5)) { e.click(16); return 3; }
     if (turn && e.vel > STOPPED) { if (foot) e.click(16); return 4; }
-    if (to && e.gearRpm(to) > e.spec.redline * 1.02) return 2;
+    if (to && !onStrip() && e.gearRpm(to) > e.spec.redline * 1.02) return 2;                     // racing, a missed shift is yours to make
     if (turn) backwards = back;
     e.queued = 0;
     if (foot) { e.shifting = false; e.shiftTo = to; e.swapGear(); e.locked = false; e.bite = 1; }
@@ -544,6 +546,7 @@ struct Strip {
     double roll() const { return tree == 2 ? 0 : ROLLOUT; }
     double finish = 402.336, wait = 0, clock = 0, gone = 0, react = 0, et = 0, trap = 0, split[4]{};
 } strip;
+bool onStrip() { return strip.lights != Off; }
 Rng luck;
 void stripOff() { strip = Strip(); }
 // Puts the car on the line. metres 0 leaves the strip. tree 0: ambers one by one, 0.5 s apart. 1: all at once, green 0.4 s later.
@@ -557,24 +560,25 @@ API(fo_race) void fo_race(double metres, int tree) {
     if (!(metres > 0) || e.spec.propeller) return;
     strip.finish = std::max(5.0, std::min(20000.0, metres)); strip.tree = tree & 3; strip.held = tree & 4; strip.lights = PreStaged; strip.wait = 1.2;
     const bool foot = e.clutchTarget > 0.5; backwards = false; e.vel = e.wheel = 0; e.queued = 0; e.locked = false; clearWatch();
-    if (e.shifting || e.gear > 1 || !foot) { e.shifting = false; e.gear = e.shiftTo = 0; e.bite = 1; }
+    if (e.shifting || !foot) { e.shifting = false; e.gear = e.shiftTo = 0; e.bite = 1; }
 }
 void dragStrip(double dt) {
     Strip& s = strip; Engine& e = *eng;
     if (s.lights == Off || s.lights == Done) return;
     const auto gone = [&] { return s.tree == 2 ? e.vel > 0.05 || (e.gear > 0 && foot >= 0.05 && e.brakeTarget < 0.1 && e.clutchTarget < 0.5) : s.gone >= ROLLOUT; };
+    const double way = backwards ? -e.vel : e.vel;
     if (s.lights < Amber1) {
-        // The tree waits for the driver: in 1st, engine running. Until the car is staged, the brakes hold it.
+        // The tree waits for the driver, not for a gear: neutral, 1st or 3rd is their business. Until the car is staged, the brakes hold it.
         const double early = s.tree == 2 ? 5.6 : s.tree ? 0.4 : 1.5;
-        const bool ready = !s.held && e.gear > 0 && !backwards && !e.shifting && e.ignition;
+        const bool ready = !s.held && e.ignition;
         if (s.lights == PreStaged || foot < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }
-        else if (s.gone += e.vel * dt, gone()) { s.left = s.foul = true; s.lights = Green; s.react = -s.clock - early; s.clock = s.react; return; }      // left before the lights even started
+        else if (s.gone += way * dt, gone()) { s.left = s.foul = true; s.lights = Green; s.react = -s.clock - early; s.clock = s.react; return; }      // left before the lights even started
         s.lights = ready && s.wait <= 0 ? Staged : PreStaged;
         if (s.lights == PreStaged) { s.wait = std::max(0.0, s.wait - dt); s.clock = s.tree == 2 ? 0.6 : 0.9 + 1.1 * luck.uni(); return; }
         if ((s.clock -= dt) <= 0) { s.lights = s.tree == 1 ? Amber3 : Amber1; s.reds = 1; s.wait = 0; s.clock = s.tree == 2 ? -(4.2 + 2.8 * luck.uni()) : -early; }
         return;
     }
-    s.clock += dt; s.wait += dt; s.gone += e.vel * dt;                                          // clock: seconds since green, negative before it
+    s.clock += dt; s.wait += dt; s.gone += way * dt;                                          // clock: seconds since green, negative before it
     if (!s.left && !gone() && s.clock < 0 && foot < 0.05) { e.vel = e.wheel = 0; s.gone = 0; }        // idling, held by the brakes
     if (!s.left && gone()) { s.left = true; s.react = s.clock; if (s.clock < 0) { s.foul = true; s.lights = Green; } }
     if (s.lights < Green) s.lights = s.clock >= 0 ? Green : s.tree == 2 ? Amber1 : s.tree == 1 ? Amber3 : s.clock >= -0.5 ? Amber3 : s.clock >= -1.0 ? Amber2 : Amber1;
